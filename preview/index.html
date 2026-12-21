@@ -193,6 +193,47 @@
       align-items: center;
       justify-content: center;
     }
+
+    @keyframes jlPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.84); }
+    }
+    .jl-pulse-dot {
+      animation: jlPulse 1.65s ease-in-out infinite;
+    }
+
+    .island-cutout-pill {
+      height: 24px;
+      max-width: 210px;
+      border-radius: 999px;
+      background: #05070c;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 0 7px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #F3F6FB;
+      font-size: 9.5px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.52);
+      transition: transform 0.16s ease, border-color 0.2s ease, opacity 0.22s ease;
+    }
+    .island-cutout-pill:hover {
+      transform: scale(1.03);
+    }
+
+    .island-sheet-backdrop {
+      background: rgba(5, 8, 14, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .island-sheet-panel {
+      background: #101622;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
+      max-height: 620px;
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
@@ -203,10 +244,10 @@
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">jeff-launcher · Built App Preview</h1>
-          <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-mono">09f02a4</span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-mono">09f02a4 · Agent Island UX</span>
         </div>
         <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
-          Interactive simulation matching your compiled Galaxy S26 Ultra launcher: exact <code>Theme.kt</code> tokens, layered 3-page pager, bottom-weighted fixed grids, Dæly/Weather widgets, 3-icon dock, Briefing modes, Search, Settings, and 32 dp Samsung Edge safe zone.
+          Interactive Galaxy S26 Ultra prototype: Antigravity Agent Island UX (Top Cutout / Top Glance / Bottom Thumb + Lock-Screen Now Bar), layered 3-page pager, fixed grids, Dæly/Weather widgets, 3-icon dock, Briefing, Search, Settings, and 32 dp Edge safe zone.
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0 flex-wrap">
@@ -223,18 +264,21 @@
           <div class="s26-screen" id="phoneScreen" data-mode="WORK">
 
             <!-- Android Status Bar -->
-            <div class="flex items-center justify-between px-5 pt-2.5 pb-1 relative z-20" style="height: 34px; font-variant-numeric: tabular-nums;">
-              <div class="flex items-center gap-1.5 font-semibold" style="font-size: 11px;">
+            <div class="flex items-center justify-between gap-2 px-4 pt-2 pb-1 relative z-30" style="height: 34px; font-variant-numeric: tabular-nums;">
+              <div class="flex items-center gap-1.5 font-semibold shrink-0" style="font-size: 11px;">
                 <span id="statusClock">10:15</span>
                 <span id="statusWorkBadge" title="Android Work Profile Active" class="inline-flex items-center justify-center rounded px-1 py-0.5" style="background: rgba(110,168,255,0.26); color: #bfdbfe;">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
                 </span>
               </div>
-              <div style="width: 11px; height: 11px; border-radius: 999px; background: #050608; border: 1px solid rgba(255,255,255,0.16);"></div>
-              <div class="flex items-center gap-1.5" style="font-size: 10.5px; opacity: 0.9;">
+              <div class="flex items-center justify-center min-w-0 flex-1">
+                <div id="cameraDot" class="hidden" style="width: 11px; height: 11px; border-radius: 999px; background: #050608; border: 1px solid rgba(255,255,255,0.16);"></div>
+                <button type="button" id="islandTopCutout" data-action="open-island" class="hidden island-cutout-pill" aria-label="Open Antigravity Agent Island"></button>
+              </div>
+              <div class="flex items-center gap-1 shrink-0" style="font-size: 10px; opacity: 0.9;">
                 <span style="font-weight: 600;">5G</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-                <svg width="16" height="11" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="2" width="19" height="10" rx="2"/><rect x="3.5" y="4.5" width="12" height="5" rx="0.8" fill="currentColor" stroke="none"/><path d="M22 5v4" stroke-linecap="round"/></svg>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                <svg width="15" height="10" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="2" width="19" height="10" rx="2"/><rect x="3.5" y="4.5" width="12" height="5" rx="0.8" fill="currentColor" stroke="none"/><path d="M22 5v4" stroke-linecap="round"/></svg>
               </div>
             </div>
 
@@ -275,13 +319,15 @@
               </div>
 
               <!-- LAYER 2: Single Persistent Top Widget Strip (Always composed, slides smoothly off on Page 0) -->
-              <div id="topWidgetsLayer" class="jl-overlay-layer absolute top-0 left-0 right-0 px-4 pt-2.5 space-y-2 z-15">
+              <div id="topWidgetsLayer" class="jl-overlay-layer absolute top-0 left-0 right-0 px-4 pt-2 space-y-2 z-15">
+                <div id="islandTopGlance" class="hidden"></div>
                 <div id="calendarWidgetHost"></div>
                 <div id="weatherWidgetHost"></div>
               </div>
 
-              <!-- LAYER 3: Bottom Thumb Cluster (End-of-work prompt + ModeControlBar + Dots + 3-icon Dock + Search hint) -->
+              <!-- LAYER 3: Bottom Thumb Cluster (Agent Island Bottom Pill + End-of-work + ModeControlBar + Dots + 3-icon Dock + Search hint) -->
               <div id="bottomClusterLayer" class="jl-overlay-layer absolute bottom-0 left-0 right-0 pt-1.5 pb-2.5 flex flex-col items-center gap-2 z-15">
+                <div id="islandBottomPill" class="hidden w-full px-6"></div>
                 <!-- End-of-work one-tap prompt (never auto-pauses) -->
                 <div id="endOfWorkBanner" class="hidden w-full px-6">
                   <div class="jl-glass-elevated rounded-[14px] px-3 py-1.5 flex items-center justify-between gap-1.5">
@@ -447,25 +493,109 @@
               </div>
             </div>
 
+            <!-- Expanded Antigravity Agent Island Sheet -->
+            <div id="agentIslandOverlay" data-action="close-island-backdrop" class="hidden absolute inset-0 z-[45] island-sheet-backdrop flex justify-center px-3 items-start pt-10">
+              <div id="agentIslandCard" class="island-sheet-panel w-full rounded-[26px] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-label="Antigravity Agent Island">
+                <div class="pt-2 pb-1 flex justify-center shrink-0">
+                  <span class="rounded-full" style="width: 34px; height: 4px; background: rgba(255,255,255,0.22);"></span>
+                </div>
+                <div class="px-4 pb-2.5 flex items-center justify-between gap-2 shrink-0" style="border-bottom: 1px solid rgba(255,255,255,0.10);">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span id="islandSheetDot" class="rounded-full shrink-0" style="width: 8px; height: 8px; background: #F4B266;"></span>
+                    <span class="font-semibold truncate" style="font-size: 13px; color: #F3F6FB;">Antigravity Island</span>
+                    <span id="islandSheetSource" class="rounded-full px-2 py-0.5 shrink-0" style="font-size: 9px; background: rgba(255,255,255,0.08); color: var(--jl-muted); border: 1px solid rgba(255,255,255,0.12);">Hooks · devbox</span>
+                  </div>
+                  <button type="button" data-action="close-island" class="bg-transparent border-0 cursor-pointer rounded-full flex items-center justify-center shrink-0" style="width: 26px; height: 26px; color: var(--jl-muted); font-size: 13px;" aria-label="Close Agent Island">✕</button>
+                </div>
+                <div id="islandSheetOffline" class="hidden mx-3.5 mt-2.5 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0" style="background: var(--jl-warn-bg); border: 1px solid var(--jl-warn-border); color: var(--jl-warn-text); font-size: 10.5px;">
+                  <span class="truncate">Relay offline · showing cached state</span>
+                  <button type="button" data-action="retry-island-relay" class="bg-transparent border-0 cursor-pointer font-semibold shrink-0" style="color: var(--jl-warn-text); font-size: 10.5px;">Retry</button>
+                </div>
+                <div id="islandSessionTabs" class="px-3.5 pt-2.5 pb-1 flex gap-1.5 overflow-x-auto no-scrollbar shrink-0"></div>
+                <div id="islandSheetBody" class="px-4 py-2.5 overflow-y-auto no-scrollbar space-y-2.5 flex-1"></div>
+                <div id="islandSheetFooter" class="px-4 py-2.5 flex items-center justify-between gap-2 shrink-0" style="border-top: 1px solid rgba(255,255,255,0.10); background: rgba(11, 16, 26, 0.7);"></div>
+              </div>
+            </div>
+
+            <!-- Lock-Screen Samsung Now Bar (One UI 8+ / Android 16 Live Update) -->
+            <div id="nowBarLockOverlay" class="hidden absolute inset-0 z-50 flex flex-col justify-between px-5 pt-7 pb-5" style="background: radial-gradient(circle at 50% 18%, #1d2e47 0%, #090d15 58%, #04060a 100%);">
+              <div class="flex items-center justify-between text-[11px]" style="color: rgba(243,246,251,0.78);">
+                <span class="font-medium">Galaxy S26 Ultra · Lock Screen</span>
+                <button type="button" data-action="close-nowbar" class="rounded-full px-2.5 py-1 border-0 cursor-pointer font-semibold" style="background: rgba(255,255,255,0.14); color: #F3F6FB; font-size: 10px;">Exit</button>
+              </div>
+              <div class="text-center -mt-16">
+                <div id="nowBarDate" style="font-size: 13px; color: rgba(226,232,240,0.82); letter-spacing: 0.02em;">Mon, Dec 21</div>
+                <div id="nowBarClock" class="font-light tracking-tight" style="font-size: 68px; line-height: 1.05; color: #F3F6FB; font-variant-numeric: tabular-nums;">10:15</div>
+                <div class="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); font-size: 10.5px; color: var(--jl-muted);">
+                  <span>Dæly · Soccer practice 15:30</span>
+                </div>
+              </div>
+              <div class="space-y-4 flex flex-col items-center">
+                <div class="rounded-full flex items-center justify-center" style="width: 44px; height: 44px; border: 1.5px solid rgba(255,255,255,0.22); color: rgba(255,255,255,0.68);">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11c0 3.5-1 6-2 8"/><path d="M8.5 8.5a4.5 4.5 0 0 1 7.5 3.3c0 2.7-.6 4.8-1.4 6.7"/><path d="M5.5 11.5A6.5 6.5 0 0 1 18.5 11c0 1.4-.2 2.8-.6 4.2"/><path d="M12 4.5c2 0 3.8.7 5.2 1.8"/><path d="M6.8 6.3A8.5 8.5 0 0 1 12 4.5"/></svg>
+                </div>
+                <div id="nowBarPillSlot" class="w-full"></div>
+              </div>
+            </div>
+
             <!-- Toast -->
-            <div id="toast" class="hidden absolute left-4 right-4 z-50 rounded-2xl px-3 py-2 flex items-center gap-2 shadow-xl" style="top: 42px; background: rgba(18, 24, 36, 0.96); border: 1px solid var(--jl-border); font-size: 11px;">
+            <div id="toast" class="hidden absolute left-4 right-4 z-[60] rounded-2xl px-3 py-2 flex items-center gap-2 shadow-xl" style="bottom: 12px; background: rgba(18, 24, 36, 0.96); border: 1px solid var(--jl-border); font-size: 11px;">
               <span class="rounded-full shrink-0" style="width: 7px; height: 7px; background: var(--jl-accent);"></span>
               <span id="toastText" class="truncate flex-1 font-medium"></span>
             </div>
           </div>
         </div>
         <p class="text-xs text-[var(--muted-foreground)] mt-2.5 text-center max-w-[360px]">
-          Swipe left/right to move between Briefing, Page 1, and Page 2. Swipe up anywhere on the grid for Search. Drag inside the right bezel for Samsung Edge Panel.
+          Tap the Island pill to inspect prompt status, approvals &amp; next steps. Swipe left for Briefing, up for Search, or drag the right bezel for Edge Panel.
         </p>
       </section>
 
       <!-- Right: Scenario Controls & Fidelity Notes -->
       <section class="space-y-4 min-w-0">
 
+        <!-- Antigravity Agent Island UX Controls -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">1. Antigravity Agent Island <span class="font-normal text-[var(--muted-foreground)]">(UX Prototype)</span></h2>
+            <span id="islandPlacementNote" class="text-xs text-[var(--muted-foreground)]">Top Cutout · 0 dp stolen from grid</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="islandPlacementBtns">
+            <button type="button" data-island-placement="top-cutout" class="island-place-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Top Cutout</div>
+              <div class="opacity-75 mt-0.5">Magic Island</div>
+            </button>
+            <button type="button" data-island-placement="top-glance" class="island-place-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Top Glance</div>
+              <div class="opacity-75 mt-0.5">Above Dæly</div>
+            </button>
+            <button type="button" data-island-placement="bottom-thumb" class="island-place-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Bottom Thumb</div>
+              <div class="opacity-75 mt-0.5">One-handed</div>
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="islandPresetBtns">
+            <button type="button" data-island-preset="approval" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Needs Approval</button>
+            <button type="button" data-island-preset="next-steps" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Next Steps Ready</button>
+            <button type="button" data-island-preset="running" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Running (3/5)</button>
+            <button type="button" data-island-preset="question" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Agent Question</button>
+            <button type="button" data-island-preset="error" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Error</button>
+            <button type="button" data-island-preset="idle" class="island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Idle (0 dp)</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <button type="button" data-action="open-island" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Expand Island Sheet</button>
+            <button type="button" data-action="open-nowbar" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Lock Screen (Now Bar)</button>
+            <button type="button" data-action="reset-island" class="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Reset Sessions</button>
+            <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer ml-auto">
+              <input id="chkIslandOffline" type="checkbox" class="accent-[var(--primary)]" />
+              Simulate offline relay
+            </label>
+          </div>
+        </div>
+
         <!-- Time / Mode Presets -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-sm font-semibold text-[var(--foreground)]">1. Time &amp; Mode Scenarios</h2>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">2. Time &amp; Mode Scenarios</h2>
             <span id="activeScenarioNote" class="text-xs text-[var(--muted-foreground)]">Mon–Fri 07:30–16:30 → Work in front</span>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="scenarioButtons">
@@ -490,7 +620,7 @@
 
         <!-- Quick View Jumps -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
-          <h2 class="text-sm font-semibold text-[var(--foreground)]">2. Jump to Any Screen</h2>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">3. Jump to Any Screen</h2>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <button type="button" data-action="go-briefing" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">← Briefing (-1)</button>
             <button type="button" data-action="go-page1" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Page 1 (Front)</button>
@@ -503,7 +633,7 @@
 
         <!-- Briefing Format & Toggles -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
-          <h2 class="text-sm font-semibold text-[var(--foreground)]">3. Briefing &amp; Ergonomic Toggles</h2>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">4. Briefing &amp; Ergonomic Toggles</h2>
           <div class="flex flex-wrap gap-1.5" id="briefingFormatBtns">
             <button type="button" data-bfmt="sample" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Setup Preview</button>
             <button type="button" data-bfmt="html" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Claude HTML</button>
@@ -532,12 +662,13 @@
             Last action: <strong id="eventLog" class="text-[var(--foreground)] font-medium">Loaded built Work mode layout (Page 1)</strong>
           </div>
           <div class="border-t border-[var(--card-border)] pt-2.5 space-y-1 text-xs text-[var(--muted-foreground)]">
-            <p><strong class="text-[var(--foreground)]">Try these exact fixes from commit 09f02a4:</strong></p>
+            <p><strong class="text-[var(--foreground)]">Try these Agent Island &amp; launcher flows:</strong></p>
             <ul class="list-disc pl-4 space-y-1">
-              <li>Switch to <strong class="text-[var(--foreground)]">After Work (16:35)</strong> — Home flips to Page 1 and the quiet one-tap <em>Pause work profile</em> prompt appears above the mode pill (never auto-pauses).</li>
-              <li>Swipe to <strong class="text-[var(--foreground)]">Briefing (-1)</strong> — fills 100% height cleanly while the single Dæly + Weather widget strip and dock slide off to the right.</li>
-              <li>Open <strong class="text-[var(--foreground)]">Search ↑</strong> — Instagram is absent from Suggested &amp; All Apps, appears instantly when you type <code>inst</code> with no extra pill badge.</li>
-              <li>Tap <strong class="text-[var(--foreground)]">Antigravity</strong> on the Home page to set its Brave URL and watch the amber <em>Set URL</em> badge clear.</li>
+              <li>Compare <strong class="text-[var(--foreground)]">Top Cutout</strong> vs. <strong class="text-[var(--foreground)]">Top Glance</strong> vs. <strong class="text-[var(--foreground)]">Bottom Thumb</strong> — fixed icons never reorder or jump.</li>
+              <li>Tap the <strong class="text-[var(--foreground)]">Island pill</strong> on <em>Needs Approval</em>, inspect the command, and hit <em>Approve</em> to watch it flip into checkable <strong>Next Steps</strong>.</li>
+              <li>Switch to <strong class="text-[var(--foreground)]">Idle (0 dp)</strong> — the pill disappears completely (bare camera dot on Top Cutout).</li>
+              <li>Open <strong class="text-[var(--foreground)]">Lock Screen (Now Bar)</strong> to preview One UI 8+ continuity; tap the Now Bar pill to unlock straight into the Island sheet.</li>
+              <li>Swipe left to <strong class="text-[var(--foreground)]">Briefing (-1)</strong> — Island &amp; widgets slide away cleanly so reading stays distraction-free.</li>
             </ul>
           </div>
         </div>
@@ -585,6 +716,88 @@
         notes: { id: 'notes', label: 'Notes', pkg: 'com.samsung.android.app.notes', color: '#eab308', icon: 'note', work: false }
       };
 
+      function seedIslandSessions() {
+        return [
+          {
+            id: 'jeff-launcher',
+            repo: 'jeff-launcher',
+            tag: 'home',
+            source: 'Hooks · devbox',
+            model: 'Gemini 4 Neon',
+            updated: 'Just now',
+            status: 'needs_you',
+            kind: 'approval',
+            shortLabel: 'Approve',
+            prompt: 'Spin it in as a preview on GitHub using GitHub Actions',
+            summary: 'Preview verified with Playwright (0 console errors). Ready to push main and trigger Pages + APK workflows.',
+            command: 'git push -u origin main',
+            question: null,
+            choices: [],
+            errorText: null,
+            stepCurrent: 4,
+            stepTotal: 5,
+            currentTool: 'Waiting for push approval',
+            steps: ['Build preview/', 'Playwright check', 'Commit 3e1aa5d', 'Approve push', 'Deploy Pages'],
+            nextSteps: [
+              { text: 'Open live GitHub Pages preview', done: false },
+              { text: 'Download app-debug.apk from Actions', done: false },
+              { text: 'Sideload on Galaxy S26 Ultra & test Edge Panel', done: false }
+            ]
+          },
+          {
+            id: 'dnd-cockpit',
+            repo: 'dnd-cockpit',
+            tag: 'home',
+            source: 'Mobile · Cloud',
+            model: 'Gemini 4 Carbon',
+            updated: '4m ago',
+            status: 'done',
+            kind: 'next-steps',
+            shortLabel: '3 steps',
+            prompt: 'Audit DM Cockpit turn tracker state sync',
+            summary: 'Fixed stale WebSocket reconnect race and added 4 unit tests (all green). Ready for playtest & merge.',
+            command: null,
+            question: null,
+            choices: [],
+            errorText: null,
+            stepCurrent: 4,
+            stepTotal: 4,
+            currentTool: 'Complete',
+            steps: ['Inspect WS handler', 'Fix reconnect race', 'Add unit tests', 'Verify green'],
+            nextSteps: [
+              { text: 'Run table playtest on servant-of-naflt-v2', done: false },
+              { text: 'Verify TV-view leak check stays clean', done: false },
+              { text: 'Merge web/ux-reboot PR #42', done: false }
+            ]
+          },
+          {
+            id: 'q3-roadmap-brief',
+            repo: 'q3-roadmap-brief',
+            tag: 'work',
+            source: 'Hooks · work-mac',
+            model: 'Gemini 4 Hydrogen',
+            updated: '1m ago',
+            status: 'running',
+            kind: 'running',
+            shortLabel: 'Step 3/5',
+            prompt: 'Summarize Q3 dependencies for Tuesday sync',
+            summary: 'Scanning 4 Confluence pages and Slack #platform threads for blocker dates.',
+            command: null,
+            question: null,
+            choices: [],
+            errorText: null,
+            stepCurrent: 3,
+            stepTotal: 5,
+            currentTool: 'Extracting Confluence milestones',
+            steps: ['Fetch Confluence pages', 'Read #platform threads', 'Extract milestones', 'Draft 1-pager', 'Format Outlook note'],
+            nextSteps: [
+              { text: 'Review drafted 1-pager before 14:00 sync', done: false },
+              { text: 'Share summary in Outlook thread', done: false }
+            ]
+          }
+        ];
+      }
+
       const state = {
         mode: 'WORK',
         scenario: 'workday',
@@ -606,7 +819,16 @@
         homeItems: ['ha', 'immich', 'brave', 'signal', 'whatsapp', 'threema', 'fairemail', 'sc:antigravity', 'audible', 'applemusic', 'bitwarden'],
         shortcut: { id: 'antigravity', label: 'Antigravity', url: '' },
         launchCounts: { signal: 24, brave: 19, outlook: 15, claude: 12, instagram: 99 },
-        activeSlotContext: null
+        activeSlotContext: null,
+        // Antigravity Agent Island state
+        islandPlacement: 'top-cutout', // top-cutout | top-glance | bottom-thumb
+        islandPreset: 'approval',
+        islandSessions: seedIslandSessions(),
+        islandActiveId: 'jeff-launcher',
+        islandOffline: false,
+        islandModeFilter: false,
+        islandNotifAccess: true,
+        islandNowBarEnabled: true
       };
 
       let toastTimer = null;
@@ -688,11 +910,14 @@
       function renderWidgets() {
         const calHost = document.getElementById('calendarWidgetHost');
         const weaHost = document.getElementById('weatherWidgetHost');
+        const hasSessions = getVisibleIslandSessions().length > 0;
+        const isAfterWorkPrompt = state.scenario === 'afterwork' && !state.workProfilePaused && !state.eowDismissed && !state.overrideLabel;
+        const compactForGlance = hasSessions && (state.islandPlacement === 'top-glance' || (state.islandPlacement === 'bottom-thumb' && isAfterWorkPrompt));
 
         if (state.boundCalendar) {
           calHost.innerHTML = `
-            <div class="jl-glass rounded-[18px] p-3" style="min-height: 126px;">
-              <div class="flex items-center justify-between mb-1.5">
+            <div class="jl-glass rounded-[18px] ${compactForGlance ? 'p-2.5' : 'p-3'}" style="min-height: ${compactForGlance ? '96px' : '126px'};">
+              <div class="flex items-center justify-between ${compactForGlance ? 'mb-1' : 'mb-1.5'}">
                 <div class="flex items-center gap-1.5">
                   <span class="rounded-full" style="width:7px; height:7px; background:#5ED4A8;"></span>
                   <span class="font-semibold" style="font-size:10.5px; color:#5ED4A8; letter-spacing:0.03em;">DÆLY CALENDAR · FAMILY</span>
@@ -714,13 +939,14 @@
                     <div style="font-size:9.5px; color:var(--jl-muted);">18:00 · Kitchen</div>
                   </div>
                 </div>
+                ${compactForGlance ? '' : `
                 <div class="flex items-center gap-2">
                   <span class="rounded-full shrink-0" style="width:3px; height:22px; background:#6EA8FF;"></span>
                   <div class="min-w-0 flex-1">
                     <div class="font-medium truncate" style="font-size:11.5px;">Tomorrow · Dentist · Mia</div>
                     <div style="font-size:9.5px; color:var(--jl-muted);">09:15 · Always visible in Work mode</div>
                   </div>
-                </div>
+                </div>`}
               </div>
             </div>`;
         } else {
@@ -735,16 +961,17 @@
         }
 
         if (state.boundWeather) {
+          const compactWeather = hasSessions && (state.islandPlacement === 'top-glance' || state.islandPlacement === 'bottom-thumb');
           weaHost.innerHTML = `
-            <div class="jl-glass rounded-[18px] px-3.5 py-2.5 flex items-center justify-between" style="height: 66px;">
+            <div class="jl-glass rounded-[18px] px-3.5 ${compactWeather ? 'py-1.5' : 'py-2.5'} flex items-center justify-between" style="height: ${compactWeather ? '50px' : '66px'};">
               <div class="flex items-center gap-2.5">
-                <span class="font-light" style="font-size:28px; line-height:1; font-variant-numeric:tabular-nums;">11°</span>
+                <span class="font-light" style="font-size:${compactWeather ? '24px' : '28px'}; line-height:1; font-variant-numeric:tabular-nums;">11°</span>
                 <div>
                   <div class="font-medium" style="font-size:11.5px;">Partly Cloudy</div>
                   <div style="font-size:9.5px; color:var(--jl-muted);">H: 13° · L: 6° · Feels like 10°</div>
                 </div>
               </div>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6EA8FF" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+              <svg width="${compactWeather ? '20' : '24'}" height="${compactWeather ? '20' : '24'}" viewBox="0 0 24 24" fill="none" stroke="#6EA8FF" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
             </div>`;
         } else {
           weaHost.innerHTML = `
@@ -760,20 +987,22 @@
 
       function renderGridPage(elId, title, items, pageKey) {
         const el = document.getElementById(elId);
+        const compactGrid = getVisibleIslandSessions().length > 0 && (state.islandPlacement === 'top-glance' || state.islandPlacement === 'bottom-thumb') && items.length > 8;
+        const iconDim = compactGrid ? 42 : 48;
         const tiles = items.map((itemKey, idx) => {
           const isSc = itemKey === 'sc:antigravity';
           const label = isSc ? state.shortcut.label : (APPS[itemKey]?.label || 'Uninstalled');
           return `
-            <button type="button" data-launch-key="${escapeHtml(itemKey)}" data-slot-page="${pageKey}" data-slot-idx="${idx}" class="flex flex-col items-center gap-1.5 bg-transparent border-0 p-1 rounded-2xl cursor-pointer transition hover:opacity-85">
-              ${iconTileHtml(itemKey, 48)}
-              <span class="truncate w-full text-center jl-label-shadow" style="font-size:10.5px; color:#F3F6FB;">${escapeHtml(label)}</span>
+            <button type="button" data-launch-key="${escapeHtml(itemKey)}" data-slot-page="${pageKey}" data-slot-idx="${idx}" class="flex flex-col items-center ${compactGrid ? 'gap-1 p-0.5' : 'gap-1.5 p-1'} bg-transparent border-0 rounded-2xl cursor-pointer transition hover:opacity-85">
+              ${iconTileHtml(itemKey, iconDim)}
+              <span class="truncate w-full text-center jl-label-shadow" style="font-size:${compactGrid ? '10px' : '10.5px'}; color:#F3F6FB;">${escapeHtml(label)}</span>
             </button>`;
         }).join('');
 
         el.innerHTML = `
           <div class="w-full">
-            <div class="jl-label-shadow font-medium px-2 pb-2" style="font-size:11px; color:var(--jl-muted);">${escapeHtml(title)}</div>
-            <div class="grid grid-cols-4 gap-x-1.5 gap-y-3">${tiles}</div>
+            <div class="jl-label-shadow font-medium px-2 ${compactGrid ? 'pb-1' : 'pb-2'}" style="font-size:11px; color:var(--jl-muted);">${escapeHtml(title)}</div>
+            <div class="grid grid-cols-4 gap-x-1.5 ${compactGrid ? 'gap-y-1.5' : 'gap-y-3'}">${tiles}</div>
           </div>`;
       }
 
@@ -921,8 +1150,357 @@
           </button>`).join('');
       }
 
+      const ISLAND_PRIORITY = { needs_you: 0, error: 1, done: 2, running: 3 };
+      const ISLAND_META = {
+        needs_you: { color: '#F4B266', bg: 'rgba(244,178,102,0.18)', border: 'rgba(244,178,102,0.48)', text: '#FDE68A', label: 'Needs you', pulse: true },
+        error:     { color: '#F87171', bg: 'rgba(248,113,113,0.16)', border: 'rgba(248,113,113,0.45)', text: '#FCA5A5', label: 'Attention', pulse: false },
+        done:      { color: '#5ED4A8', bg: 'rgba(94,212,168,0.16)',  border: 'rgba(94,212,168,0.44)',  text: '#A7F3D0', label: 'Next steps', pulse: false },
+        running:   { color: '#6EA8FF', bg: 'rgba(110,168,255,0.16)', border: 'rgba(110,168,255,0.44)', text: '#BFDBFE', label: 'Running', pulse: true }
+      };
+
+      function getVisibleIslandSessions() {
+        const modeTag = state.mode === 'WORK' ? 'work' : 'home';
+        return state.islandSessions
+          .filter(s => !state.islandModeFilter || s.status === 'needs_you' || s.tag === modeTag)
+          .slice()
+          .sort((a, b) => (ISLAND_PRIORITY[a.status] ?? 9) - (ISLAND_PRIORITY[b.status] ?? 9));
+      }
+
+      function islandGlanceText(s) {
+        if (s.status === 'needs_you') return s.kind === 'approval' ? (s.command || s.shortLabel) : (s.question || s.shortLabel);
+        if (s.status === 'done') return s.nextSteps.find(n => !n.done)?.text || 'All next steps checked';
+        if (s.status === 'running') return s.currentTool || `Step ${s.stepCurrent}/${s.stepTotal}`;
+        return s.errorText || s.shortLabel;
+      }
+
+      function islandCtaLabel(s) {
+        if (s.status === 'needs_you') return s.kind === 'approval' ? 'Review' : 'Reply';
+        if (s.status === 'error') return 'Fix';
+        return 'Open';
+      }
+
+      function renderAgentIsland() {
+        const sessions = getVisibleIslandSessions();
+        const top = sessions[0] || null;
+        const extra = Math.max(0, sessions.length - 1);
+        const onBriefing = state.page === 0;
+
+        const camDot = document.getElementById('cameraDot');
+        const cutout = document.getElementById('islandTopCutout');
+        const glance = document.getElementById('islandTopGlance');
+        const bottom = document.getElementById('islandBottomPill');
+
+        const showCutout = !!(top && state.islandPlacement === 'top-cutout' && !onBriefing);
+        const showGlance = !!(top && state.islandPlacement === 'top-glance');
+        const showBottom = !!(top && state.islandPlacement === 'bottom-thumb');
+
+        camDot.classList.toggle('hidden', showCutout);
+        cutout.classList.toggle('hidden', !showCutout);
+        glance.classList.toggle('hidden', !showGlance);
+        bottom.classList.toggle('hidden', !showBottom);
+
+        if (top) {
+          const m = ISLAND_META[top.status] || ISLAND_META.running;
+          // 1. Top Cutout (Magic Island capsule over camera punch-hole)
+          cutout.style.borderColor = m.border;
+          cutout.innerHTML = `
+            <span class="rounded-full shrink-0 ${m.pulse ? 'jl-pulse-dot' : ''}" style="width:6.5px; height:6.5px; background:${m.color};"></span>
+            <span class="font-semibold whitespace-nowrap">${escapeHtml(top.repo)}</span>
+            <span style="opacity:0.4;">·</span>
+            <span class="truncate" style="color:${m.text};">${escapeHtml(top.shortLabel)}</span>
+            ${extra > 0 ? `<span class="rounded-full px-1 font-semibold shrink-0" style="background:rgba(255,255,255,0.14); font-size:8.5px; color:#F3F6FB;">+${extra}</span>` : ''}`;
+
+          // 2. Top Glance card (above Dæly Calendar)
+          glance.innerHTML = `
+            <div data-action="open-island" role="button" tabindex="0" class="jl-glass-elevated rounded-[16px] px-3 py-1.5 flex items-center gap-2.5 cursor-pointer" style="height:40px; border-color:${m.border};">
+              <span class="rounded-full shrink-0 ${m.pulse ? 'jl-pulse-dot' : ''}" style="width:8px; height:8px; background:${m.color};"></span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-semibold truncate" style="font-size:11px; color:#F3F6FB;">${escapeHtml(top.repo)}</span>
+                  <span style="font-size:9.5px; color:${m.text};">${escapeHtml(m.label)}${extra > 0 ? ` · +${extra}` : ''}</span>
+                </div>
+                <div class="truncate" style="font-size:10px; color:var(--jl-muted);">${escapeHtml(islandGlanceText(top))}</div>
+              </div>
+              <span class="rounded-full px-2.5 py-1 font-semibold shrink-0" style="background:${m.bg}; color:${m.text}; border:1px solid ${m.border}; font-size:9.5px;">${islandCtaLabel(top)}</span>
+            </div>`;
+
+          // 3. Bottom Thumb pill (above end-of-work prompt & ModeControlBar)
+          bottom.innerHTML = `
+            <div data-action="open-island" role="button" tabindex="0" class="jl-glass-elevated rounded-full pl-3 pr-2 py-1.5 flex items-center gap-2 cursor-pointer" style="height:40px; border-color:${m.border};">
+              <span class="rounded-full shrink-0 ${m.pulse ? 'jl-pulse-dot' : ''}" style="width:8px; height:8px; background:${m.color};"></span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 leading-tight">
+                  <span class="font-semibold truncate" style="font-size:11px; color:#F3F6FB;">${escapeHtml(top.repo)}</span>
+                  ${extra > 0 ? `<span class="rounded-full px-1.5 font-semibold shrink-0" style="background:rgba(255,255,255,0.12); font-size:8.5px; color:#F3F6FB;">+${extra}</span>` : ''}
+                </div>
+                <div class="truncate leading-tight" style="font-size:9.5px; color:${m.text};">${escapeHtml(islandGlanceText(top))}</div>
+              </div>
+              <span class="rounded-full px-2.5 py-1 font-semibold shrink-0" style="background:${m.bg}; color:${m.text}; border:1px solid ${m.border}; font-size:9.5px;">${islandCtaLabel(top)}</span>
+            </div>`;
+        } else {
+          cutout.innerHTML = '';
+          glance.innerHTML = '';
+          bottom.innerHTML = '';
+        }
+
+        // Placement notes & button states
+        const notes = {
+          'top-cutout': 'Top Cutout · 0 dp stolen from grid',
+          'top-glance': 'Top Glance · Always readable above Dæly',
+          'bottom-thumb': 'Bottom Thumb · One-handed S26 Ultra reach'
+        };
+        document.getElementById('islandPlacementNote').textContent = notes[state.islandPlacement] || notes['top-cutout'];
+        document.querySelectorAll('.island-place-btn').forEach(btn => {
+          const active = btn.dataset.islandPlacement === state.islandPlacement;
+          btn.className = 'island-place-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left ' +
+            (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:opacity-85');
+        });
+        document.querySelectorAll('.island-preset-btn').forEach(btn => {
+          const active = btn.dataset.islandPreset === state.islandPreset;
+          btn.className = 'island-preset-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer ' +
+            (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:opacity-85');
+        });
+
+        // Anchor expanded sheet near top (top-cutout/top-glance) or bottom (bottom-thumb)
+        const overlay = document.getElementById('agentIslandOverlay');
+        overlay.classList.toggle('items-start', state.islandPlacement !== 'bottom-thumb');
+        overlay.classList.toggle('pt-10', state.islandPlacement !== 'bottom-thumb');
+        overlay.classList.toggle('items-end', state.islandPlacement === 'bottom-thumb');
+        overlay.classList.toggle('pb-5', state.islandPlacement === 'bottom-thumb');
+
+        if (!overlay.classList.contains('hidden')) renderIslandSheet();
+        if (!document.getElementById('nowBarLockOverlay').classList.contains('hidden')) renderNowBar();
+      }
+
+      function renderIslandSheet() {
+        const sessions = getVisibleIslandSessions();
+        const offlineEl = document.getElementById('islandSheetOffline');
+        offlineEl.classList.toggle('hidden', !state.islandOffline);
+
+        if (sessions.length === 0) {
+          document.getElementById('islandSheetDot').style.background = 'rgba(255,255,255,0.35)';
+          document.getElementById('islandSheetSource').textContent = 'Idle';
+          document.getElementById('islandSessionTabs').innerHTML = '';
+          document.getElementById('islandSheetBody').innerHTML = `
+            <div class="rounded-2xl p-4 text-center space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+              <div class="font-semibold" style="font-size:13px; color:#F3F6FB;">All clear — 0 active sessions</div>
+              <div style="font-size:11px; color:var(--jl-muted); line-height:1.45;">When idle, the Agent Island collapses to 0 dp so nothing pulls you in without a task.</div>
+              <button type="button" data-action="reset-island" class="mt-1 rounded-full px-3.5 py-1.5 border-0 cursor-pointer font-semibold" style="background:var(--jl-work); color:#06101F; font-size:11px;">Restore sample sessions</button>
+            </div>`;
+          document.getElementById('islandSheetFooter').innerHTML = `
+            <span style="font-size:10px; color:var(--jl-muted);">Notifications untouched</span>
+            <button type="button" data-action="close-island" class="bg-transparent border-0 cursor-pointer font-medium" style="color:var(--jl-work); font-size:11.5px;">Close</button>`;
+          return;
+        }
+
+        let active = sessions.find(s => s.id === state.islandActiveId) || sessions[0];
+        state.islandActiveId = active.id;
+        const m = ISLAND_META[active.status] || ISLAND_META.running;
+
+        document.getElementById('islandSheetDot').style.background = m.color;
+        document.getElementById('islandSheetSource').textContent = active.source;
+
+        // Multi-session tabs (hidden when only 1 active)
+        const tabsEl = document.getElementById('islandSessionTabs');
+        tabsEl.classList.toggle('hidden', sessions.length <= 1);
+        tabsEl.innerHTML = sessions.map(s => {
+          const sm = ISLAND_META[s.status] || ISLAND_META.running;
+          const isSel = s.id === active.id;
+          return `
+            <button type="button" data-island-tab="${escapeHtml(s.id)}" class="rounded-full px-2 py-1 flex items-center gap-1 shrink-0 cursor-pointer border" style="background:${isSel ? sm.bg : 'rgba(255,255,255,0.05)'}; border-color:${isSel ? sm.border : 'rgba(255,255,255,0.12)'}; color:${isSel ? '#F3F6FB' : 'var(--jl-muted)'}; font-size:9.5px; font-weight:${isSel ? 600 : 500};">
+              <span class="rounded-full shrink-0" style="width:5.5px; height:5.5px; background:${sm.color};"></span>
+              <span>${escapeHtml(s.repo)}</span>
+            </button>`;
+        }).join('');
+
+        // State-specific action block
+        let coreHtml = '';
+        if (active.status === 'needs_you' && active.kind === 'approval') {
+          coreHtml = `
+            <div class="rounded-2xl p-3 space-y-2" style="background:${m.bg}; border:1px solid ${m.border};">
+              <div class="font-semibold" style="font-size:10.5px; color:${m.text};">Approval requested</div>
+              <div class="rounded-xl px-2.5 py-2 font-mono break-all" style="background:#080c14; border:1px solid rgba(255,255,255,0.12); color:#F3F6FB; font-size:11px;">${escapeHtml(active.command)}</div>
+              <div class="flex gap-2">
+                <button type="button" data-island-approve="${escapeHtml(active.id)}" class="flex-1 rounded-xl py-2 border-0 cursor-pointer font-semibold" style="background:#5ED4A8; color:#05140e; font-size:11.5px;">Approve</button>
+                <button type="button" data-island-deny="${escapeHtml(active.id)}" class="flex-1 rounded-xl py-2 cursor-pointer font-semibold" style="background:rgba(248,113,113,0.14); border:1px solid rgba(248,113,113,0.45); color:#FCA5A5; font-size:11.5px;">Deny</button>
+              </div>
+              <div style="font-size:9.5px; color:rgba(253,230,138,0.82);">Falls back to terminal in 45s — never auto-approves.</div>
+            </div>`;
+        } else if (active.status === 'needs_you' && active.kind === 'question') {
+          coreHtml = `
+            <div class="rounded-2xl p-3 space-y-2" style="background:${m.bg}; border:1px solid ${m.border};">
+              <div class="font-semibold" style="font-size:11.5px; color:#F3F6FB;">${escapeHtml(active.question)}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(active.choices || []).map(c => `<button type="button" data-island-choice="${escapeHtml(c)}" class="rounded-full px-2.5 py-1 cursor-pointer font-medium" style="background:rgba(16,22,34,0.85); border:1px solid ${m.border}; color:${m.text}; font-size:10.5px;">${escapeHtml(c)}</button>`).join('')}
+              </div>
+              <div class="flex gap-1.5">
+                <input id="islandQuickReply" type="text" placeholder="Or type a quick reply..." class="flex-1 min-w-0 rounded-xl px-2.5 py-1.5 outline-none" style="background:#080c14; border:1px solid rgba(255,255,255,0.16); color:#F3F6FB; font-size:11px;" />
+                <button type="button" data-action="send-island-reply" class="rounded-xl px-3 py-1.5 border-0 cursor-pointer font-semibold shrink-0" style="background:${m.color}; color:#1a1204; font-size:11px;">Send</button>
+              </div>
+            </div>`;
+        } else if (active.status === 'done') {
+          coreHtml = `
+            <div class="rounded-2xl p-3 space-y-2" style="background:var(--jl-card); border:1px solid ${m.border};">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold" style="font-size:10.5px; color:${m.text};">NEXT STEPS</span>
+                <span style="font-size:9.5px; color:var(--jl-muted);">${active.nextSteps.filter(n => n.done).length}/${active.nextSteps.length} done</span>
+              </div>
+              <div class="space-y-1.5">
+                ${active.nextSteps.map((step, idx) => `
+                  <div class="rounded-xl px-2.5 py-1.5 flex items-center gap-2" style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
+                    <button type="button" data-island-toggle-step="${idx}" class="rounded shrink-0 flex items-center justify-center cursor-pointer p-0" style="width:17px; height:17px; border:1px solid ${step.done ? '#5ED4A8' : 'rgba(255,255,255,0.32)'}; background:${step.done ? '#5ED4A8' : 'transparent'}; color:#05140e; font-size:10px;" aria-label="Toggle step">${step.done ? '✓' : ''}</button>
+                    <span class="flex-1 min-w-0 leading-snug" style="font-size:11px; color:${step.done ? 'var(--jl-muted)' : '#F3F6FB'}; ${step.done ? 'text-decoration:line-through;' : ''}">${idx + 1}. ${escapeHtml(step.text)}</span>
+                    ${step.done ? '' : `<button type="button" data-island-run-step="${idx}" class="rounded-full px-2 py-0.5 border-0 cursor-pointer font-semibold shrink-0" style="background:rgba(110,168,255,0.18); color:#BFDBFE; font-size:9.5px;">Run ▸</button>`}
+                  </div>`).join('')}
+              </div>
+            </div>`;
+        } else if (active.status === 'running') {
+          const pct = Math.max(8, Math.round((active.stepCurrent / Math.max(1, active.stepTotal)) * 100));
+          coreHtml = `
+            <div class="rounded-2xl p-3 space-y-2" style="background:var(--jl-card); border:1px solid ${m.border};">
+              <div class="flex items-center justify-between" style="font-size:10.5px;">
+                <span class="font-semibold" style="color:${m.text};">Step ${active.stepCurrent} of ${active.stepTotal}</span>
+                <span class="truncate ml-2" style="color:var(--jl-muted);">${escapeHtml(active.currentTool || '')}</span>
+              </div>
+              <div class="w-full rounded-full overflow-hidden" style="height:5px; background:rgba(255,255,255,0.10);">
+                <div class="h-full rounded-full" style="width:${pct}%; background:${m.color};"></div>
+              </div>
+              <div class="space-y-1 pt-0.5">
+                ${(active.steps || []).map((st, idx) => {
+                  const done = idx < active.stepCurrent - 1;
+                  const curr = idx === active.stepCurrent - 1;
+                  return `<div class="flex items-center gap-2" style="font-size:10.5px; color:${done ? '#A7F3D0' : curr ? '#F3F6FB' : 'var(--jl-muted)'};"><span>${done ? '✓' : curr ? '●' : '○'}</span><span class="truncate">${escapeHtml(st)}</span></div>`;
+                }).join('')}
+              </div>
+            </div>`;
+        } else {
+          coreHtml = `
+            <div class="rounded-2xl p-3 space-y-2" style="background:${m.bg}; border:1px solid ${m.border};">
+              <div class="font-semibold" style="font-size:10.5px; color:${m.text};">Action paused or failed</div>
+              <div class="rounded-xl px-2.5 py-2 font-mono" style="background:#080c14; border:1px solid rgba(255,255,255,0.12); color:#FCA5A5; font-size:10.5px;">${escapeHtml(active.errorText || 'Execution stopped unexpectedly.')}</div>
+              <button type="button" data-island-retry="${escapeHtml(active.id)}" class="w-full rounded-xl py-2 border-0 cursor-pointer font-semibold" style="background:#6EA8FF; color:#06101F; font-size:11.5px;">Retry step</button>
+            </div>`;
+        }
+
+        document.getElementById('islandSheetBody').innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-semibold" style="font-size:15px; color:#F3F6FB;">${escapeHtml(active.repo)}</span>
+                <span class="rounded-full px-1.5 py-0.5 uppercase font-semibold" style="font-size:8.5px; background:${active.tag === 'work' ? 'rgba(110,168,255,0.20)' : 'rgba(94,212,168,0.18)'}; color:${active.tag === 'work' ? '#BFDBFE' : '#A7F3D0'};">${escapeHtml(active.tag)}</span>
+              </div>
+              <div style="font-size:10px; color:var(--jl-muted); margin-top:2px;">${escapeHtml(active.model)} · ${escapeHtml(active.updated)}</div>
+            </div>
+            <span class="rounded-full px-2 py-0.5 font-semibold shrink-0" style="background:${m.bg}; color:${m.text}; border:1px solid ${m.border}; font-size:9.5px;">${escapeHtml(m.label)}</span>
+          </div>
+
+          <div class="rounded-xl px-3 py-2 space-y-1" style="background:rgba(255,255,255,0.04); border-left:2px solid ${m.color};">
+            <div style="font-size:9.5px; color:var(--jl-muted);">Prompt · “${escapeHtml(active.prompt)}”</div>
+            <div style="font-size:11.5px; color:#F3F6FB; line-height:1.4;">${escapeHtml(active.summary)}</div>
+          </div>
+
+          ${coreHtml}
+        `;
+
+        document.getElementById('islandSheetFooter').innerHTML = `
+          <button type="button" data-island-open-app="${escapeHtml(active.id)}" class="rounded-xl px-3 py-1.5 border-0 cursor-pointer font-semibold" style="background:rgba(110,168,255,0.18); color:#BFDBFE; font-size:11px;">Open in Antigravity ↗</button>
+          <button type="button" data-island-dismiss="${escapeHtml(active.id)}" class="bg-transparent border-0 cursor-pointer font-medium px-2 py-1" style="color:var(--jl-muted); font-size:11px;" title="Clears from Island only">Dismiss</button>`;
+      }
+
+      function renderNowBar() {
+        document.getElementById('nowBarClock').textContent = state.clock;
+        const sessions = getVisibleIslandSessions();
+        const top = sessions[0];
+        const slot = document.getElementById('nowBarPillSlot');
+        if (!state.islandNowBarEnabled) {
+          slot.innerHTML = `<div class="text-center rounded-full py-2" style="font-size:10px; color:var(--jl-muted); background:rgba(255,255,255,0.06);">Now Bar mirroring disabled in Settings</div>`;
+          return;
+        }
+        if (!top) {
+          slot.innerHTML = `<div class="text-center rounded-full py-2" style="font-size:10px; color:var(--jl-muted); background:rgba(255,255,255,0.06);">No active Antigravity runs · Now Bar idle</div>`;
+          return;
+        }
+        const m = ISLAND_META[top.status] || ISLAND_META.running;
+        slot.innerHTML = `
+          <button type="button" data-action="unlock-to-island" class="w-full rounded-full px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer text-left" style="background:rgba(14,19,30,0.92); border:1px solid ${m.border}; box-shadow:0 12px 32px rgba(0,0,0,0.65);">
+            <span class="rounded-full shrink-0 ${m.pulse ? 'jl-pulse-dot' : ''}" style="width:9px; height:9px; background:${m.color};"></span>
+            <div class="min-w-0 flex-1">
+              <div class="font-semibold truncate" style="font-size:11.5px; color:#F3F6FB;">${escapeHtml(top.repo)} · ${escapeHtml(m.label)}</div>
+              <div class="truncate" style="font-size:10px; color:${m.text};">${escapeHtml(islandGlanceText(top))}</div>
+            </div>
+            <span class="rounded-full px-2.5 py-1 font-semibold shrink-0" style="background:${m.bg}; color:${m.text}; font-size:9.5px;">Open</span>
+          </button>`;
+      }
+
+      function applyIslandPreset(preset) {
+        state.islandPreset = preset;
+        if (preset === 'idle') {
+          state.islandSessions = [];
+          state.islandActiveId = null;
+          document.getElementById('agentIslandOverlay').classList.add('hidden');
+          renderAll();
+          log('Agent Island → Idle (0 dp collapsed)');
+          return;
+        }
+        state.islandSessions = seedIslandSessions();
+        const primary = state.islandSessions[0];
+        if (preset === 'approval') {
+          state.islandActiveId = 'jeff-launcher';
+        } else if (preset === 'next-steps') {
+          state.islandActiveId = 'dnd-cockpit';
+          // Put dnd-cockpit first priority by completing primary approval
+          primary.status = 'done'; primary.kind = 'next-steps'; primary.shortLabel = '3 next steps';
+          state.islandActiveId = 'dnd-cockpit';
+        } else if (preset === 'running') {
+          primary.status = 'running'; primary.kind = 'running'; primary.stepCurrent = 3; primary.stepTotal = 5;
+          primary.shortLabel = 'Step 3/5'; primary.currentTool = 'Running testDebugUnitTest';
+          state.islandSessions[1].status = 'running'; state.islandSessions[1].shortLabel = 'Step 2/4';
+          state.islandActiveId = 'q3-roadmap-brief';
+        } else if (preset === 'question') {
+          primary.status = 'needs_you'; primary.kind = 'question'; primary.shortLabel = 'Question';
+          primary.question = 'Which default placement should ship on v1?';
+          primary.choices = ['Top Cutout', 'Bottom Thumb', 'Both toggleable'];
+          primary.summary = 'UI contract is drafted. Confirm the default pill placement before wiring Compose.';
+          state.islandActiveId = 'jeff-launcher';
+        } else if (preset === 'error') {
+          primary.status = 'error'; primary.kind = 'error'; primary.shortLabel = 'Push failed';
+          primary.errorText = 'HTTP 403: remote declined workflow update (check GitHub App permission).';
+          primary.summary = 'Build and Playwright checks passed, but pushing the workflow file was blocked.';
+          state.islandActiveId = 'jeff-launcher';
+        }
+        state.page = 1;
+        renderAll();
+        log(`Agent Island preset → ${preset}`);
+      }
+
       function renderSettings() {
         document.getElementById('settingsBody').innerHTML = `
+          <div class="rounded-2xl p-3.5 space-y-2.5" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Antigravity Agent Island</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              ${[['top-cutout', 'Top Cutout'], ['top-glance', 'Top Glance'], ['bottom-thumb', 'Bottom']].map(([id, lbl]) => `
+                <button type="button" data-island-placement="${id}" class="rounded-xl py-1.5 cursor-pointer font-medium" style="background:${state.islandPlacement === id ? 'rgba(110,168,255,0.22)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${state.islandPlacement === id ? 'var(--jl-work)' : 'var(--jl-border)'}; color:${state.islandPlacement === id ? '#BFDBFE' : '#F3F6FB'}; font-size:10px;">${lbl}</button>`).join('')}
+            </div>
+            <label class="flex items-center justify-between gap-2 cursor-pointer" style="font-size:11px;">
+              <div>
+                <div>Match Work / Home mode</div>
+                <div style="font-size:9.5px; color:var(--jl-muted);">Needs-you alerts still break through.</div>
+              </div>
+              <input id="settingsIslandModeFilter" type="checkbox" ${state.islandModeFilter ? 'checked' : ''} style="accent-color:#6EA8FF;" />
+            </label>
+            <label class="flex items-center justify-between gap-2 cursor-pointer" style="font-size:11px;">
+              <div>
+                <div>Mirror to Lock-Screen Now Bar</div>
+                <div style="font-size:9.5px; color:var(--jl-muted);">Android 16 / One UI 8+ Live Update pill.</div>
+              </div>
+              <input id="settingsIslandNowBar" type="checkbox" ${state.islandNowBarEnabled ? 'checked' : ''} style="accent-color:#6EA8FF;" />
+            </label>
+            <div class="pt-1 space-y-1" style="border-top:1px solid rgba(255,255,255,0.08); font-size:10px; color:var(--jl-muted);">
+              <div class="flex justify-between"><span>Antigravity Mobile (read-only)</span><span style="color:var(--jl-home);">${state.islandNotifAccess ? 'Granted' : 'Off'}</span></div>
+              <div class="flex justify-between"><span>Hook Relay (SecretStore AES/GCM)</span><span style="color:${state.islandOffline ? 'var(--jl-warn-text)' : 'var(--jl-home)'};">${state.islandOffline ? 'Offline' : 'Connected'}</span></div>
+            </div>
+          </div>
+
           <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
             <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Home App</div>
             <div class="flex items-center justify-between gap-2">
@@ -1042,6 +1620,15 @@
             (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:opacity-85');
         });
 
+        renderAgentIsland();
+        // Match LauncherRoot.kt onSizeChanged dynamic overlay clearance so Bottom Thumb + EOW never overlap icons.
+        const topPad = Math.max(200, topLayer.offsetHeight + 8);
+        const botPad = Math.max(180, botLayer.offsetHeight + 8);
+        ['page1', 'page2'].forEach(pid => {
+          const pel = document.getElementById(pid);
+          pel.style.paddingTop = `${topPad}px`;
+          pel.style.paddingBottom = `${botPad}px`;
+        });
         renderEdgePanel();
         if (!document.getElementById('settingsOverlay').classList.contains('hidden')) renderSettings();
         if (!document.getElementById('searchOverlay').classList.contains('hidden')) renderSearch();
@@ -1107,8 +1694,144 @@
 
       // Click delegation
       document.addEventListener('click', (e) => {
-        const t = e.target.closest('[data-action], [data-scenario], [data-bfmt], [data-goto-page], [data-launch-key], [data-search-launch], [data-override-preset], [data-split], [data-open-brave], [data-slot-op]');
+        const t = e.target.closest('[data-action], [data-scenario], [data-bfmt], [data-goto-page], [data-launch-key], [data-search-launch], [data-override-preset], [data-split], [data-open-brave], [data-slot-op], [data-island-placement], [data-island-preset], [data-island-tab], [data-island-approve], [data-island-deny], [data-island-choice], [data-island-toggle-step], [data-island-run-step], [data-island-retry], [data-island-open-app], [data-island-dismiss]');
         if (!t) return;
+
+        if (t.dataset.islandPlacement) {
+          state.islandPlacement = t.dataset.islandPlacement;
+          renderAll();
+          log(`Agent Island placement → ${state.islandPlacement}`);
+          return;
+        }
+        if (t.dataset.islandPreset) {
+          applyIslandPreset(t.dataset.islandPreset);
+          return;
+        }
+        if (t.dataset.islandTab) {
+          state.islandActiveId = t.dataset.islandTab;
+          renderIslandSheet();
+          return;
+        }
+        if (t.dataset.islandApprove) {
+          const s = state.islandSessions.find(x => x.id === t.dataset.islandApprove);
+          if (s) {
+            s.status = 'done';
+            s.kind = 'next-steps';
+            s.shortLabel = `${s.nextSteps.length} next steps`;
+            s.updated = 'Just now';
+            s.summary = `Approved "${s.command}". Workflow ran cleanly and produced next steps.`;
+            state.islandPreset = 'next-steps';
+            renderAll();
+            toast(`Approved · ${s.repo} updated`);
+            log(`Approved command on ${s.repo} → Next Steps`);
+          }
+          return;
+        }
+        if (t.dataset.islandDeny) {
+          const s = state.islandSessions.find(x => x.id === t.dataset.islandDeny);
+          if (s) {
+            s.status = 'error';
+            s.kind = 'error';
+            s.shortLabel = 'Denied';
+            s.updated = 'Just now';
+            s.errorText = `Denied "${s.command}" from launcher. Returned control to terminal.`;
+            state.islandPreset = 'error';
+            renderAll();
+            toast(`Denied · ${s.repo} paused`);
+            log(`Denied command on ${s.repo}`);
+          }
+          return;
+        }
+        if (t.dataset.islandChoice) {
+          const s = state.islandSessions.find(x => x.id === state.islandActiveId);
+          if (s) {
+            const ans = t.dataset.islandChoice;
+            s.status = 'running';
+            s.kind = 'running';
+            s.shortLabel = 'Resuming…';
+            s.currentTool = `Applying choice: ${ans}`;
+            s.stepCurrent = 4;
+            s.stepTotal = 5;
+            s.updated = 'Just now';
+            s.summary = `Sent "${ans}" back to Antigravity. Agent is continuing the task.`;
+            state.islandPreset = 'running';
+            renderAll();
+            toast(`Replied "${ans}"`);
+            log(`Replied to ${s.repo} with "${ans}"`);
+          }
+          return;
+        }
+        if (t.dataset.islandToggleStep !== undefined) {
+          const s = state.islandSessions.find(x => x.id === state.islandActiveId);
+          const idx = Number(t.dataset.islandToggleStep);
+          if (s && s.nextSteps && s.nextSteps[idx]) {
+            s.nextSteps[idx].done = !s.nextSteps[idx].done;
+            const left = s.nextSteps.filter(n => !n.done).length;
+            s.shortLabel = left > 0 ? `${left} next steps` : 'All done';
+            renderAll();
+          }
+          return;
+        }
+        if (t.dataset.islandRunStep !== undefined) {
+          const s = state.islandSessions.find(x => x.id === state.islandActiveId);
+          const idx = Number(t.dataset.islandRunStep);
+          if (s && s.nextSteps && s.nextSteps[idx]) {
+            const stepText = s.nextSteps[idx].text;
+            s.nextSteps[idx].done = true;
+            s.status = 'running';
+            s.kind = 'running';
+            s.shortLabel = 'Running step';
+            s.currentTool = stepText;
+            s.stepCurrent = 1;
+            s.stepTotal = 3;
+            s.updated = 'Just now';
+            s.summary = `Queued next step: "${stepText}"`;
+            renderAll();
+            toast(`Queued: ${stepText}`);
+            log(`Ran next step on ${s.repo}`);
+          }
+          return;
+        }
+        if (t.dataset.islandRetry) {
+          const s = state.islandSessions.find(x => x.id === t.dataset.islandRetry);
+          if (s) {
+            s.status = 'running';
+            s.kind = 'running';
+            s.errorText = null;
+            s.shortLabel = 'Retrying…';
+            s.currentTool = 'Re-running failed step';
+            s.stepCurrent = 4;
+            s.stepTotal = 5;
+            s.updated = 'Just now';
+            renderAll();
+            toast(`Retrying ${s.repo}`);
+            log(`Retried step on ${s.repo}`);
+          }
+          return;
+        }
+        if (t.dataset.islandOpenApp) {
+          const s = state.islandSessions.find(x => x.id === t.dataset.islandOpenApp);
+          document.getElementById('agentIslandOverlay').classList.add('hidden');
+          toast(`Opening ${s ? s.repo : 'session'} in Antigravity`);
+          log(`Deep-linked to ${s ? s.repo : 'session'} (${s ? s.source : 'Antigravity'})`);
+          return;
+        }
+        if (t.dataset.islandDismiss) {
+          const id = t.dataset.islandDismiss;
+          state.islandSessions = state.islandSessions.filter(x => x.id !== id);
+          const remaining = getVisibleIslandSessions();
+          if (remaining.length === 0) {
+            state.islandActiveId = null;
+            state.islandPreset = 'idle';
+            document.getElementById('agentIslandOverlay').classList.add('hidden');
+            toast('All clear — Island collapsed to 0 dp');
+          } else {
+            state.islandActiveId = remaining[0].id;
+            toast('Dismissed from Island (notification untouched)');
+          }
+          renderAll();
+          return;
+        }
 
         if (t.dataset.scenario) { applyScenario(t.dataset.scenario); return; }
         if (t.dataset.bfmt) {
@@ -1289,6 +2012,75 @@
           case 'bind-weather': state.boundWeather = true; document.getElementById('chkBoundWidgets').checked = true; renderAll(); toast('Bound Weather widget'); break;
           case 'toggle-cal-widget': state.boundCalendar = !state.boundCalendar; document.getElementById('chkBoundWidgets').checked = state.boundCalendar || state.boundWeather; renderAll(); break;
           case 'toggle-wea-widget': state.boundWeather = !state.boundWeather; document.getElementById('chkBoundWidgets').checked = state.boundCalendar || state.boundWeather; renderAll(); break;
+          case 'open-island':
+            document.getElementById('agentIslandOverlay').classList.remove('hidden');
+            renderAgentIsland();
+            renderIslandSheet();
+            log('Opened Antigravity Agent Island sheet');
+            break;
+          case 'close-island':
+            document.getElementById('agentIslandOverlay').classList.add('hidden');
+            break;
+          case 'close-island-backdrop':
+            if (e.target === t) {
+              document.getElementById('agentIslandOverlay').classList.add('hidden');
+            }
+            break;
+          case 'reset-island':
+            state.islandSessions = seedIslandSessions();
+            state.islandActiveId = 'jeff-launcher';
+            state.islandPreset = 'approval';
+            state.islandOffline = false;
+            document.getElementById('chkIslandOffline').checked = false;
+            renderAll();
+            toast('Restored 3 Antigravity sessions');
+            log('Reset Agent Island sample sessions');
+            break;
+          case 'retry-island-relay':
+            state.islandOffline = false;
+            document.getElementById('chkIslandOffline').checked = false;
+            renderAll();
+            toast('Hook relay reconnected');
+            log('Agent Island relay reconnected');
+            break;
+          case 'send-island-reply': {
+            const inp = document.getElementById('islandQuickReply');
+            const val = (inp ? inp.value : '').trim();
+            if (!val) { toast('Type a reply or tap a choice'); return; }
+            const s = state.islandSessions.find(x => x.id === state.islandActiveId);
+            if (s) {
+              s.status = 'running';
+              s.kind = 'running';
+              s.shortLabel = 'Resuming…';
+              s.currentTool = `Applying reply: ${val}`;
+              s.stepCurrent = 4;
+              s.stepTotal = 5;
+              s.updated = 'Just now';
+              s.summary = `Sent "${val}" back to Antigravity. Agent is continuing the task.`;
+              state.islandPreset = 'running';
+              renderAll();
+              toast('Reply sent to Antigravity');
+              log(`Quick-replied to ${s.repo}`);
+            }
+            break;
+          }
+          case 'open-nowbar':
+            document.getElementById('toast').classList.add('hidden');
+            document.getElementById('agentIslandOverlay').classList.add('hidden');
+            document.getElementById('nowBarLockOverlay').classList.remove('hidden');
+            renderNowBar();
+            log('Opened Samsung Lock-Screen Now Bar preview');
+            break;
+          case 'close-nowbar':
+            document.getElementById('nowBarLockOverlay').classList.add('hidden');
+            break;
+          case 'unlock-to-island':
+            document.getElementById('nowBarLockOverlay').classList.add('hidden');
+            document.getElementById('agentIslandOverlay').classList.remove('hidden');
+            renderAgentIsland();
+            renderIslandSheet();
+            log('Unlocked from Now Bar → Agent Island sheet');
+            break;
         }
       });
 
@@ -1327,6 +2119,22 @@
         state.boundWeather = e.target.checked;
         renderAll();
       });
+      document.getElementById('chkIslandOffline').addEventListener('change', (e) => {
+        state.islandOffline = e.target.checked;
+        if (state.islandOffline && getVisibleIslandSessions().length > 0) {
+          document.getElementById('agentIslandOverlay').classList.remove('hidden');
+        }
+        renderAll();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          document.getElementById('agentIslandOverlay').classList.add('hidden');
+          document.getElementById('nowBarLockOverlay').classList.add('hidden');
+        } else if (e.key === 'Enter' && e.target && e.target.id === 'islandQuickReply') {
+          const btn = document.querySelector('[data-action="send-island-reply"]');
+          if (btn) btn.click();
+        }
+      });
       document.addEventListener('input', (e) => {
         if (e.target && e.target.id === 'settingsSafeSlider') {
           state.safeZoneDp = Number(e.target.value);
@@ -1337,6 +2145,12 @@
         if (e.target && e.target.id === 'settingsAllowJs') {
           state.allowHtmlJs = e.target.checked;
           renderBriefing();
+        } else if (e.target && e.target.id === 'settingsIslandModeFilter') {
+          state.islandModeFilter = e.target.checked;
+          renderAll();
+        } else if (e.target && e.target.id === 'settingsIslandNowBar') {
+          state.islandNowBarEnabled = e.target.checked;
+          if (!document.getElementById('nowBarLockOverlay').classList.contains('hidden')) renderNowBar();
         }
       });
 
@@ -1359,7 +2173,9 @@
             !document.getElementById('settingsOverlay').classList.contains('hidden') ||
             !document.getElementById('overrideDialog').classList.contains('hidden') ||
             !document.getElementById('edgePanelOverlay').classList.contains('hidden') ||
-            !document.getElementById('splitScreenOverlay').classList.contains('hidden')) return;
+            !document.getElementById('splitScreenOverlay').classList.contains('hidden') ||
+            !document.getElementById('agentIslandOverlay').classList.contains('hidden') ||
+            !document.getElementById('nowBarLockOverlay').classList.contains('hidden')) return;
         const rect = viewport.getBoundingClientRect();
         edgeDrag = (rect.right - e.clientX) <= state.safeZoneDp;
         startX = e.clientX;
