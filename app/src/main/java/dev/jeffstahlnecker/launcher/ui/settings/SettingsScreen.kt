@@ -54,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
+import dev.jeffstahlnecker.launcher.domain.model.AgentIslandConfig
+import dev.jeffstahlnecker.launcher.domain.model.AgentIslandPlacement
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 import dev.jeffstahlnecker.launcher.domain.model.BriefingAuthType
 import dev.jeffstahlnecker.launcher.domain.model.BriefingConfig
@@ -78,6 +80,7 @@ fun SettingsScreen(
     onRemoveWidget: (WidgetSlotTarget) -> Unit,
     onPickBriefingFile: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -94,6 +97,14 @@ fun SettingsScreen(
     var briefingUsername by remember(prefs.briefingConfig.basicUsername) { mutableStateOf(prefs.briefingConfig.basicUsername) }
     var briefingAllowJs by remember(prefs.briefingConfig.allowHtmlJavaScript) { mutableStateOf(prefs.briefingConfig.allowHtmlJavaScript) }
     var briefingSecretDraft by remember { mutableStateOf("") }
+
+    var islandEnabled by remember(prefs.agentIslandConfig.enabled) { mutableStateOf(prefs.agentIslandConfig.enabled) }
+    var islandPlacement by remember(prefs.agentIslandConfig.placement) { mutableStateOf(prefs.agentIslandConfig.placement) }
+    var islandMatchMode by remember(prefs.agentIslandConfig.matchActiveMode) { mutableStateOf(prefs.agentIslandConfig.matchActiveMode) }
+    var islandNotifMirror by remember(prefs.agentIslandConfig.notificationMirrorEnabled) { mutableStateOf(prefs.agentIslandConfig.notificationMirrorEnabled) }
+    var islandRelayUrl by remember(prefs.agentIslandConfig.relayUrl) { mutableStateOf(prefs.agentIslandConfig.relayUrl) }
+    var islandUseBearer by remember(prefs.agentIslandConfig.useRelayBearerAuth) { mutableStateOf(prefs.agentIslandConfig.useRelayBearerAuth) }
+    var islandSecretDraft by remember { mutableStateOf("") }
 
     var icsUrlDraft by remember(prefs.vacationConfig.icsUrl) { mutableStateOf(prefs.vacationConfig.icsUrl) }
     var keywordsDraft by remember(prefs.vacationConfig.keywords) { mutableStateOf(prefs.vacationConfig.keywords.joinToString(", ")) }
@@ -553,6 +564,204 @@ fun SettingsScreen(
                         briefingSecretDraft = ""
                     }) {
                         Text("Save & Refresh")
+                    }
+                }
+            }
+
+            // Unified Agent Island (Antigravity + Claude)
+            SettingsSection("Agent Island (Antigravity + Claude)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Show Agent Island",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Collapses to 0 dp when idle. Never mutes notifications.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = islandEnabled,
+                        onCheckedChange = { islandEnabled = it }
+                    )
+                }
+
+                Text(
+                    text = "Placement",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        AgentIslandPlacement.BOTTOM_THUMB to "Bottom Thumb",
+                        AgentIslandPlacement.TOP_CUTOUT to "Top Cutout",
+                        AgentIslandPlacement.TOP_GLANCE to "Top Glance"
+                    ).forEach { (placement, label) ->
+                        FilterChip(
+                            selected = islandPlacement == placement,
+                            onClick = { islandPlacement = placement },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Match Work / Home mode",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Needs-you alerts still break through.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = islandMatchMode,
+                        onCheckedChange = { islandMatchMode = it }
+                    )
+                }
+
+                HorizontalDivider(color = LauncherColors.GlassBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mirror Antigravity & Claude notifications",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = if (uiState.hasNotificationAccess) {
+                                "Notification access granted (read-only)."
+                            } else {
+                                "Enable Notification Access (read-only — never mutes or dismisses)."
+                            },
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = islandNotifMirror,
+                        onCheckedChange = { islandNotifMirror = it }
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenNotificationSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (uiState.hasNotificationAccess) "Manage Notification Access"
+                        else "Enable Notification Access"
+                    )
+                }
+
+                HorizontalDivider(color = LauncherColors.GlassBorder)
+
+                Text(
+                    text = "Unified Hook Relay (optional — tools/agent-island/)",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                OutlinedTextField(
+                    value = islandRelayUrl,
+                    onValueChange = { islandRelayUrl = it },
+                    label = { Text("Relay URL (e.g. https://island.tailnet.ts.net)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Send Bearer token (Keystore AES/GCM)",
+                        color = LauncherColors.TextPrimary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Switch(
+                        checked = islandUseBearer,
+                        onCheckedChange = { islandUseBearer = it }
+                    )
+                }
+                if (islandUseBearer) {
+                    OutlinedTextField(
+                        value = islandSecretDraft,
+                        onValueChange = { islandSecretDraft = it },
+                        label = {
+                            Text(
+                                if (uiState.hasSavedAgentRelaySecret) {
+                                    "Relay Bearer Token (saved in Keystore — leave blank to keep)"
+                                } else {
+                                    "Relay Bearer Token"
+                                }
+                            )
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (!uiState.agentRelayError.isNullOrBlank()) {
+                    Text(
+                        text = "Last relay error: ${uiState.agentRelayError}",
+                        color = LauncherColors.WarningText,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        viewModel.saveAgentIslandConfig(
+                            config = AgentIslandConfig(
+                                enabled = islandEnabled,
+                                placement = islandPlacement,
+                                matchActiveMode = islandMatchMode,
+                                notificationMirrorEnabled = islandNotifMirror,
+                                relayUrl = islandRelayUrl.trim(),
+                                useRelayBearerAuth = islandUseBearer
+                            ),
+                            newSecret = islandSecretDraft.ifEmpty { null },
+                            clearSecret = !islandUseBearer
+                        )
+                        islandSecretDraft = ""
+                    }) {
+                        Text("Save & Test")
+                    }
+                    if (uiState.hasSavedAgentRelaySecret) {
+                        OutlinedButton(onClick = {
+                            viewModel.saveAgentIslandConfig(
+                                config = AgentIslandConfig(
+                                    enabled = islandEnabled,
+                                    placement = islandPlacement,
+                                    matchActiveMode = islandMatchMode,
+                                    notificationMirrorEnabled = islandNotifMirror,
+                                    relayUrl = islandRelayUrl.trim(),
+                                    useRelayBearerAuth = islandUseBearer
+                                ),
+                                newSecret = null,
+                                clearSecret = true
+                            )
+                        }) {
+                            Text("Clear Token")
+                        }
                     }
                 }
             }

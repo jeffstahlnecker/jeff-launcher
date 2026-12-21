@@ -46,6 +46,22 @@ object LauncherColors {
     val HomeDefaultTop = Color(0xFF172722)
     val HomeDefaultMid = Color(0xFF101916)
     val HomeDefaultBottom = Color(0xFF080C0B)
+
+    // Unified Agent Island (Antigravity + Claude)
+    val ClaudeAccent = Color(0xFFD97757)
+    val ClaudeContainer = Color(0x33D97757)
+    val ClaudeBorder = Color(0x70D97757)
+    val ClaudeText = Color(0xFFFED7AA)
+    val AntigravityContainer = Color(0x336EA8FF)
+    val AntigravityBorder = Color(0x6B6EA8FF)
+    val AntigravityText = Color(0xFFBFDBFE)
+    val DoneContainer = Color(0x295ED4A8)
+    val DoneBorder = Color(0x705ED4A8)
+    val DoneText = Color(0xFFA7F3D0)
+    val IslandCutoutBg = Color(0xFF05070C)
+    val IslandScrim = Color(0xB805080E)
+    val IslandSheetBg = Color(0xFF101622)
+    val IslandCodeBg = Color(0xFF080C14)
 }
 
 private val LauncherColorScheme = darkColorScheme(

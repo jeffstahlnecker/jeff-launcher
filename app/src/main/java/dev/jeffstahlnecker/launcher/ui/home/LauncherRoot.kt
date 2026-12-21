@@ -57,7 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.activity.compose.BackHandler
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
+import dev.jeffstahlnecker.launcher.domain.model.AgentIslandPlacement
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
 import dev.jeffstahlnecker.launcher.domain.model.PinnedItem
@@ -65,6 +67,8 @@ import dev.jeffstahlnecker.launcher.ui.LauncherUiState
 import dev.jeffstahlnecker.launcher.ui.LauncherViewModel
 import dev.jeffstahlnecker.launcher.ui.TargetPage
 import dev.jeffstahlnecker.launcher.ui.briefing.BriefingScreen
+import dev.jeffstahlnecker.launcher.ui.island.AgentIslandPill
+import dev.jeffstahlnecker.launcher.ui.island.AgentIslandSheet
 import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
 import dev.jeffstahlnecker.launcher.ui.widgets.WidgetHostController
 import dev.jeffstahlnecker.launcher.ui.widgets.WidgetSlotTarget
@@ -106,16 +110,25 @@ fun LauncherRoot(
     var touchInRightEdge by remember { mutableStateOf(false) }
     var lastPointerWasStylus by remember { mutableStateOf(false) }
     var showModeOverrideDialog by remember { mutableStateOf(false) }
+    var showAgentIslandSheet by remember { mutableStateOf(false) }
+    var selectedAgentSessionId by remember { mutableStateOf<String?>(null) }
     var slotActionTarget by remember { mutableStateOf<SelectedSlotAction?>(null) }
     var missingSlotPrompt by remember { mutableStateOf<MissingSlotPrompt?>(null) }
 
     val topOverlayHeightDp = with(density) { topOverlayHeightPx.toDp() }
     val bottomOverlayHeightDp = with(density) { bottomOverlayHeightPx.toDp() }
 
+    BackHandler(enabled = showAgentIslandSheet) {
+        showAgentIslandSheet = false
+    }
+
     // Pressing the hardware/gesture Home button snaps back cleanly to Page 1.
     LaunchedEffect(homeResetSignal) {
-        if (homeResetSignal > 0 && pagerState.currentPage != 1) {
-            pagerState.animateScrollToPage(1)
+        if (homeResetSignal > 0) {
+            showAgentIslandSheet = false
+            if (pagerState.currentPage != 1) {
+                pagerState.animateScrollToPage(1)
+            }
         }
     }
 
@@ -268,8 +281,11 @@ fun LauncherRoot(
                 }
             }
 
+            val islandConfig = uiState.prefs.agentIslandConfig
+            val showIsland = islandConfig.enabled && uiState.agentSessions.isNotEmpty()
+
             // Layer 2: Single persistent Dæly Calendar & Weather widget strip (always composed)
-            Box(
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -278,8 +294,23 @@ fun LauncherRoot(
                         translationX = sharedOverlayShiftPx
                         alpha = sharedOverlayAlpha
                     }
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (showIsland && (islandConfig.placement == AgentIslandPlacement.TOP_CUTOUT || islandConfig.placement == AgentIslandPlacement.TOP_GLANCE)) {
+                    AgentIslandPill(
+                        sessions = uiState.agentSessions,
+                        placement = islandConfig.placement,
+                        onClick = {
+                            selectedAgentSessionId = selectedAgentSessionId
+                                ?.takeIf { id -> uiState.agentSessions.any { it.id == id } }
+                                ?: uiState.agentSessions.firstOrNull()?.id
+                            showAgentIslandSheet = true
+                        }
+                    )
+                }
+
                 PersistentWidgetStrip(
                     calendarWidgetId = uiState.prefs.widgetSlots.calendarWidgetId,
                     weatherWidgetId = uiState.prefs.widgetSlots.weatherWidgetId,
@@ -291,7 +322,7 @@ fun LauncherRoot(
                 )
             }
 
-            // Layer 3: Bottom thumb cluster (End-of-work prompt + Mode pill/Settings + dots + Dock)
+            // Layer 3: Bottom thumb cluster (Agent Island Bottom Thumb + End-of-work prompt + Mode pill/Settings + dots + Dock)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -305,6 +336,20 @@ fun LauncherRoot(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (showIsland && islandConfig.placement == AgentIslandPlacement.BOTTOM_THUMB) {
+                    AgentIslandPill(
+                        sessions = uiState.agentSessions,
+                        placement = AgentIslandPlacement.BOTTOM_THUMB,
+                        onClick = {
+                            selectedAgentSessionId = selectedAgentSessionId
+                                ?.takeIf { id -> uiState.agentSessions.any { it.id == id } }
+                                ?: uiState.agentSessions.firstOrNull()?.id
+                            showAgentIslandSheet = true
+                        },
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                }
+
                 ModeControlBar(
                     activeMode = uiState.resolution.activeMode,
                     reason = uiState.resolution.reason,
@@ -364,6 +409,34 @@ fun LauncherRoot(
                     color = LauncherColors.TextSecondary.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.clickable(onClick = onOpenSearch)
+                )
+            }
+
+            if (showAgentIslandSheet) {
+                AgentIslandSheet(
+                    sessions = uiState.agentSessions,
+                    selectedSessionId = selectedAgentSessionId,
+                    placement = islandConfig.placement,
+                    relayError = uiState.agentRelayError,
+                    onSelectSession = { selectedAgentSessionId = it },
+                    onRetryRelay = { viewModel.refreshAgentRelay() },
+                    onApprove = { viewModel.approveAgentSession(it) },
+                    onDeny = { viewModel.denyAgentSession(it) },
+                    onReply = { session, text -> viewModel.replyAgentSession(session, text) },
+                    onToggleNextStep = { id, idx -> viewModel.toggleAgentNextStep(id, idx) },
+                    onRunNextStep = { session, idx -> viewModel.runAgentNextStep(session, idx) },
+                    onRetryStep = { viewModel.retryAgentSession(it) },
+                    onOpenInApp = { session ->
+                        showAgentIslandSheet = false
+                        viewModel.openAgentSession(session)
+                    },
+                    onDismissSession = { session ->
+                        viewModel.dismissAgentSession(session)
+                        if (uiState.agentSessions.size <= 1) {
+                            showAgentIslandSheet = false
+                        }
+                    },
+                    onClose = { showAgentIslandSheet = false }
                 )
             }
         }

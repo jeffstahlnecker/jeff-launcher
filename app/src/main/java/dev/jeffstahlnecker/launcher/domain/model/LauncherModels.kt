@@ -150,5 +150,6 @@ data class LauncherPersistedState(
     val syncSystemWallpaper: Boolean = false,
     val dismissedPausePromptDate: String? = null,
     val workWallpaperPath: String? = null,
-    val homeWallpaperPath: String? = null
+    val homeWallpaperPath: String? = null,
+    val agentIslandConfig: AgentIslandConfig = AgentIslandConfig()
 )

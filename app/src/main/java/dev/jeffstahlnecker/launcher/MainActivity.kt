@@ -173,6 +173,9 @@ class MainActivity : ComponentActivity() {
                             onRequestCalendarPermission = {
                                 calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                             },
+                            onOpenNotificationSettings = {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            },
                             onClose = { showSettings = false }
                         )
                     }
@@ -224,6 +227,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.onResumeRefresh()
+        viewModel.startAgentPolling()
+    }
+
+    override fun onPause() {
+        viewModel.stopAgentPolling()
+        super.onPause()
     }
 
     override fun onStop() {

@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.jeffstahlnecker.launcher.data.agent.AgentNotificationMirror
+import dev.jeffstahlnecker.launcher.data.agent.AgentRelayRepository
 import dev.jeffstahlnecker.launcher.data.apps.AppRepository
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingRepository
 import dev.jeffstahlnecker.launcher.data.briefing.CachedBriefing
@@ -14,8 +16,13 @@ import dev.jeffstahlnecker.launcher.data.prefs.LauncherPreferences
 import dev.jeffstahlnecker.launcher.data.prefs.SecretStore
 import dev.jeffstahlnecker.launcher.data.seed.DefaultLayoutSeeder
 import dev.jeffstahlnecker.launcher.data.wallpaper.WallpaperStore
+import dev.jeffstahlnecker.launcher.domain.agent.AgentIslandEngine
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
 import dev.jeffstahlnecker.launcher.domain.mode.ModeResolution
+import dev.jeffstahlnecker.launcher.domain.model.AgentIslandConfig
+import dev.jeffstahlnecker.launcher.domain.model.AgentPromptKind
+import dev.jeffstahlnecker.launcher.domain.model.AgentSession
+import dev.jeffstahlnecker.launcher.domain.model.AgentSessionStatus
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 import dev.jeffstahlnecker.launcher.domain.model.AppKey
 import dev.jeffstahlnecker.launcher.domain.model.BriefingAuthType
@@ -28,6 +35,8 @@ import dev.jeffstahlnecker.launcher.domain.model.ManualOverride
 import dev.jeffstahlnecker.launcher.domain.model.PinnedItem
 import dev.jeffstahlnecker.launcher.domain.model.ScheduleConfig
 import dev.jeffstahlnecker.launcher.domain.model.VacationConfig
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -36,6 +45,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
@@ -69,7 +79,12 @@ data class LauncherUiState(
     val deviceCalendars: List<DeviceCalendarInfo> = emptyList(),
     val hasCalendarPermission: Boolean = false,
     val pendingShortcutEdit: PinnedItem.ShortcutSlot? = null,
-    val pendingShortcutTargetPage: TargetPage = TargetPage.HOME
+    val pendingShortcutTargetPage: TargetPage = TargetPage.HOME,
+    val agentSessions: List<AgentSession> = emptyList(),
+    val agentRelayLoading: Boolean = false,
+    val agentRelayError: String? = null,
+    val hasNotificationAccess: Boolean = false,
+    val hasSavedAgentRelaySecret: Boolean = false
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -78,6 +93,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val preferences = LauncherPreferences(application)
     private val secretStore = SecretStore(application)
     private val briefingRepository = BriefingRepository(application, secretStore)
+    private val agentRelayRepository = AgentRelayRepository(application, secretStore)
     private val vacationDetector = VacationDetector(application)
     private val wallpaperStore = WallpaperStore(application)
 
@@ -94,6 +110,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _pendingShortcutTargetPage = MutableStateFlow(TargetPage.HOME)
     private val _hasSavedSecret = MutableStateFlow(secretStore.hasBriefingSecret())
 
+    private val _relayAgentSessions = MutableStateFlow<List<AgentSession>>(emptyList())
+    private val _dismissedAgentSessions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val _checkedAgentSteps = MutableStateFlow<Map<String, Set<Int>>>(emptyMap())
+    private val _agentRelayLoading = MutableStateFlow(false)
+    private val _agentRelayError = MutableStateFlow<String?>(null)
+    private val _hasNotificationAccess = MutableStateFlow(AgentNotificationMirror.isNotificationAccessEnabled(application))
+    private val _hasSavedAgentRelaySecret = MutableStateFlow(secretStore.hasAgentRelaySecret())
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -102,6 +126,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private var lastSyncedSystemMode: LauncherMode? = null
     private var initialBriefingFetched = false
+    private var agentPollJob: Job? = null
 
     init {
         appRepository.registerCallback()
@@ -115,6 +140,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _workWallpaper.value = wallpaperStore.loadBitmap(initialPrefs.workWallpaperPath)
             _homeWallpaper.value = wallpaperStore.loadBitmap(initialPrefs.homeWallpaperPath)
             _hasSavedSecret.value = secretStore.hasBriefingSecret()
+            _hasSavedAgentRelaySecret.value = secretStore.hasAgentRelaySecret()
+            _hasNotificationAccess.value = AgentNotificationMirror.isNotificationAccessEnabled(getApplication())
 
             // Load offline cache immediately, then refresh URL/file source quietly.
             val cached = briefingRepository.loadCached()
@@ -128,7 +155,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 refreshBriefing(initialPrefs.briefingConfig)
             }
 
+            val cachedAgent = agentRelayRepository.loadCached()
+            if (cachedAgent.isNotEmpty() && initialPrefs.agentIslandConfig.relayUrl.isNotBlank()) {
+                _relayAgentSessions.value = cachedAgent
+            }
+            if (initialPrefs.agentIslandConfig.enabled && initialPrefs.agentIslandConfig.relayUrl.isNotBlank()) {
+                refreshAgentRelay(initialPrefs.agentIslandConfig)
+            }
+
             refreshCalendarsAndVacation(initialPrefs.vacationConfig)
+        }
+
+        val agentFlow = combine(
+            combine(_relayAgentSessions, AgentNotificationMirror.sessions, _dismissedAgentSessions, _checkedAgentSteps) { relay, notif, dismissed, checked ->
+                AgentSessionSources(relay, notif, dismissed, checked)
+            },
+            combine(_agentRelayLoading, _agentRelayError, _hasNotificationAccess, _hasSavedAgentRelaySecret) { loading, err, access, hasSec ->
+                AgentMetaSnapshot(loading, err, access, hasSec)
+            }
+        ) { sources, meta ->
+            AgentSnapshot(sources, meta)
         }
 
         viewModelScope.launch {
@@ -142,8 +188,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 combine(_workWallpaper, _homeWallpaper, _deviceCalendars, _hasCalendarPerm, _hasSavedSecret) { ww, hw, cals, perm, sec ->
                     AssetSnapshot(ww, hw, cals, perm, sec)
                 },
-                combine(_pendingShortcutEdit, _pendingShortcutTargetPage) { edit, page -> edit to page }
-            ) { core, dyn, assets, pendingEdit ->
+                combine(_pendingShortcutEdit, _pendingShortcutTargetPage) { edit, page -> edit to page },
+                agentFlow
+            ) { core, dyn, assets, pendingEdit, agent ->
                 val resolution = ModeEngine.resolve(
                     now = dyn.now,
                     schedule = core.prefs.schedule,
@@ -172,6 +219,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
 
+                val notifSessions = if (core.prefs.agentIslandConfig.notificationMirrorEnabled) {
+                    agent.sources.notificationSessions
+                } else {
+                    emptyList()
+                }
+                val relaySessions = if (core.prefs.agentIslandConfig.relayUrl.isNotBlank()) {
+                    agent.sources.relaySessions
+                } else {
+                    emptyList()
+                }
+                val mergedAgentSessions = if (core.prefs.agentIslandConfig.enabled) {
+                    AgentIslandEngine.mergeAndSort(
+                        relaySessions = relaySessions,
+                        notificationSessions = notifSessions,
+                        dismissedAtById = agent.sources.dismissedAtById,
+                        checkedStepsById = agent.sources.checkedStepsById,
+                        activeMode = resolution.activeMode,
+                        matchActiveMode = core.prefs.agentIslandConfig.matchActiveMode
+                    )
+                } else {
+                    emptyList()
+                }
+
                 LauncherUiState(
                     prefs = core.prefs,
                     installedApps = core.apps,
@@ -188,7 +258,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     deviceCalendars = assets.calendars,
                     hasCalendarPermission = assets.hasCalendarPermission,
                     pendingShortcutEdit = pendingEdit.first,
-                    pendingShortcutTargetPage = pendingEdit.second
+                    pendingShortcutTargetPage = pendingEdit.second,
+                    agentSessions = mergedAgentSessions,
+                    agentRelayLoading = agent.meta.loading,
+                    agentRelayError = agent.meta.error,
+                    hasNotificationAccess = agent.meta.hasNotificationAccess,
+                    hasSavedAgentRelaySecret = agent.meta.hasSecret
                 )
             }.collect { combined ->
                 _uiState.value = combined
@@ -197,6 +272,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        stopAgentPolling()
         appRepository.unregisterCallback()
         super.onCleared()
     }
@@ -212,6 +288,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onResumeRefresh() {
         _nowTick.value = ZonedDateTime.now()
         _hasCalendarPerm.value = vacationDetector.hasCalendarPermission()
+        _hasNotificationAccess.value = AgentNotificationMirror.isNotificationAccessEnabled(getApplication())
+        _hasSavedAgentRelaySecret.value = secretStore.hasAgentRelaySecret()
         viewModelScope.launch {
             appRepository.refresh()
         }
@@ -582,6 +660,246 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun startAgentPolling() {
+        if (agentPollJob?.isActive == true) return
+        agentPollJob = viewModelScope.launch {
+            while (isActive) {
+                val cfg = _uiState.value.prefs.agentIslandConfig
+                if (cfg.enabled && cfg.relayUrl.isNotBlank()) {
+                    refreshAgentRelay(cfg)
+                }
+                delay(8_000L)
+            }
+        }
+    }
+
+    fun stopAgentPolling() {
+        agentPollJob?.cancel()
+        agentPollJob = null
+    }
+
+    fun saveAgentIslandConfig(config: AgentIslandConfig, newSecret: String?, clearSecret: Boolean) {
+        viewModelScope.launch {
+            if (clearSecret) {
+                secretStore.clearAgentRelaySecret()
+            } else if (!newSecret.isNullOrEmpty()) {
+                secretStore.saveAgentRelaySecret(newSecret)
+            }
+            _hasSavedAgentRelaySecret.value = secretStore.hasAgentRelaySecret()
+            preferences.update { it.copy(agentIslandConfig = config) }
+            if (config.enabled && config.relayUrl.isNotBlank()) {
+                refreshAgentRelay(config)
+            } else {
+                _agentRelayError.value = null
+                _relayAgentSessions.value = emptyList()
+            }
+            _messages.tryEmit("Agent Island settings saved")
+        }
+    }
+
+    fun refreshAgentRelay(overrideConfig: AgentIslandConfig? = null) {
+        val cfg = overrideConfig ?: _uiState.value.prefs.agentIslandConfig
+        if (cfg.relayUrl.isBlank()) {
+            _agentRelayError.value = null
+            return
+        }
+        viewModelScope.launch {
+            _agentRelayLoading.value = true
+            agentRelayRepository.fetchSessions(cfg)
+                .onSuccess { sessions ->
+                    _relayAgentSessions.value = sessions
+                    _agentRelayError.value = null
+                }
+                .onFailure { err ->
+                    _agentRelayError.value = err.message ?: "Host unreachable"
+                }
+            _agentRelayLoading.value = false
+        }
+    }
+
+    fun approveAgentSession(session: AgentSession) {
+        viewModelScope.launch {
+            val handledNotif = session.fromNotification && AgentNotificationMirror.triggerApprove(session.notificationKey)
+            val cfg = _uiState.value.prefs.agentIslandConfig
+            if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+                agentRelayRepository.sendDecision(cfg, session.id, "approve")
+                    .onSuccess {
+                        updateLocalRelaySession(session.id) {
+                            it.copy(
+                                status = AgentSessionStatus.RUNNING,
+                                kind = AgentPromptKind.RUNNING,
+                                shortLabel = "Approved",
+                                currentTool = "Resuming after approval",
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            )
+                        }
+                        _messages.tryEmit("Approved · ${session.repo}")
+                    }
+                    .onFailure { err ->
+                        _messages.tryEmit(err.message ?: "Could not reach relay")
+                    }
+            } else if (handledNotif) {
+                _messages.tryEmit("Approved · ${session.repo}")
+            } else {
+                _messages.tryEmit("Open ${session.provider.displayName} to approve")
+                openAgentSession(session)
+            }
+        }
+    }
+
+    fun denyAgentSession(session: AgentSession) {
+        viewModelScope.launch {
+            val handledNotif = session.fromNotification && AgentNotificationMirror.triggerDeny(session.notificationKey)
+            val cfg = _uiState.value.prefs.agentIslandConfig
+            if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+                agentRelayRepository.sendDecision(cfg, session.id, "deny")
+                    .onSuccess {
+                        updateLocalRelaySession(session.id) {
+                            it.copy(
+                                status = AgentSessionStatus.ERROR,
+                                kind = AgentPromptKind.ERROR,
+                                shortLabel = "Denied",
+                                errorText = "Denied from launcher — returned control to terminal.",
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            )
+                        }
+                        _messages.tryEmit("Denied · ${session.repo}")
+                    }
+                    .onFailure { err ->
+                        _messages.tryEmit(err.message ?: "Could not reach relay")
+                    }
+            } else if (handledNotif) {
+                _messages.tryEmit("Denied · ${session.repo}")
+            } else {
+                _messages.tryEmit("Open ${session.provider.displayName} to respond")
+                openAgentSession(session)
+            }
+        }
+    }
+
+    fun replyAgentSession(session: AgentSession, text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            val handledNotif = session.fromNotification &&
+                AgentNotificationMirror.triggerReply(getApplication(), session.notificationKey, cleaned)
+            val cfg = _uiState.value.prefs.agentIslandConfig
+            if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+                agentRelayRepository.sendDecision(cfg, session.id, "reply", cleaned)
+                    .onSuccess {
+                        updateLocalRelaySession(session.id) {
+                            it.copy(
+                                status = AgentSessionStatus.RUNNING,
+                                kind = AgentPromptKind.RUNNING,
+                                shortLabel = "Resuming",
+                                currentTool = "Applying reply: $cleaned",
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            )
+                        }
+                        _messages.tryEmit("Reply sent to ${session.provider.displayName}")
+                    }
+                    .onFailure { err ->
+                        _messages.tryEmit(err.message ?: "Could not reach relay")
+                    }
+            } else if (handledNotif) {
+                _messages.tryEmit("Reply sent to ${session.provider.displayName}")
+            } else {
+                _messages.tryEmit("Open ${session.provider.displayName} to reply")
+                openAgentSession(session)
+            }
+        }
+    }
+
+    fun toggleAgentNextStep(sessionId: String, stepIndex: Int) {
+        val current = _checkedAgentSteps.value[sessionId].orEmpty()
+        val updated = if (current.contains(stepIndex)) current - stepIndex else current + stepIndex
+        _checkedAgentSteps.value = _checkedAgentSteps.value + (sessionId to updated)
+    }
+
+    fun runAgentNextStep(session: AgentSession, stepIndex: Int) {
+        val stepText = session.nextSteps.getOrNull(stepIndex)?.text ?: return
+        toggleAgentNextStep(session.id, stepIndex)
+        val cfg = _uiState.value.prefs.agentIslandConfig
+        if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+            viewModelScope.launch {
+                agentRelayRepository.sendDecision(cfg, session.id, "run_next", stepText)
+                    .onSuccess {
+                        _messages.tryEmit("Queued: $stepText")
+                    }
+                    .onFailure {
+                        openAgentSession(session)
+                    }
+            }
+        } else {
+            _messages.tryEmit("Next step: $stepText")
+            openAgentSession(session)
+        }
+    }
+
+    fun retryAgentSession(session: AgentSession) {
+        val cfg = _uiState.value.prefs.agentIslandConfig
+        if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+            viewModelScope.launch {
+                agentRelayRepository.sendDecision(cfg, session.id, "retry")
+                    .onSuccess {
+                        _messages.tryEmit("Retrying ${session.repo}")
+                    }
+                    .onFailure {
+                        openAgentSession(session)
+                    }
+            }
+        } else {
+            openAgentSession(session)
+        }
+    }
+
+    fun dismissAgentSession(session: AgentSession) {
+        val markTime = maxOf(System.currentTimeMillis(), session.updatedAtEpochMillis)
+        _dismissedAgentSessions.value = _dismissedAgentSessions.value + (session.id to markTime)
+        val cfg = _uiState.value.prefs.agentIslandConfig
+        if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
+            viewModelScope.launch {
+                agentRelayRepository.dismissRemote(cfg, session.id)
+            }
+        }
+        _messages.tryEmit("Dismissed from Island")
+    }
+
+    fun openAgentSession(session: AgentSession) {
+        if (session.fromNotification && AgentNotificationMirror.triggerOpen(session.notificationKey)) {
+            return
+        }
+        val link = session.deepLinkUrl?.takeIf { it.isNotBlank() }
+        if (link != null) {
+            openExternalUrl(link)
+            return
+        }
+        val targetApp = _uiState.value.installedApps.firstOrNull {
+            it.packageName == session.provider.defaultPackageName && !it.isWorkProfile
+        } ?: _uiState.value.installedApps.firstOrNull {
+            it.packageName == session.provider.defaultPackageName
+        }
+        if (targetApp != null) {
+            launchApp(targetApp.key)
+            return
+        }
+        val shortcutUrl = _uiState.value.prefs.homePageItems
+            .filterIsInstance<PinnedItem.ShortcutSlot>()
+            .firstOrNull { it.id == "antigravity" && it.url.isNotBlank() }
+            ?.url
+        if (shortcutUrl != null) {
+            openExternalUrl(shortcutUrl)
+        } else {
+            _messages.tryEmit("${session.provider.displayName} app not installed")
+        }
+    }
+
+    private fun updateLocalRelaySession(id: String, transform: (AgentSession) -> AgentSession) {
+        _relayAgentSessions.value = _relayAgentSessions.value.map { session ->
+            if (session.id == id) transform(session) else session
+        }
+    }
+
     private suspend fun refreshCalendarsAndVacation(config: VacationConfig) {
         _hasCalendarPerm.value = vacationDetector.hasCalendarPermission()
         _deviceCalendars.value = vacationDetector.listDeviceCalendars()
@@ -621,5 +939,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val calendars: List<DeviceCalendarInfo>,
         val hasCalendarPermission: Boolean,
         val hasSecret: Boolean
+    )
+
+    private data class AgentSessionSources(
+        val relaySessions: List<AgentSession>,
+        val notificationSessions: List<AgentSession>,
+        val dismissedAtById: Map<String, Long>,
+        val checkedStepsById: Map<String, Set<Int>>
+    )
+
+    private data class AgentMetaSnapshot(
+        val loading: Boolean,
+        val error: String?,
+        val hasNotificationAccess: Boolean,
+        val hasSecret: Boolean
+    )
+
+    private data class AgentSnapshot(
+        val sources: AgentSessionSources,
+        val meta: AgentMetaSnapshot
     )
 }
