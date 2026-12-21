@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>jeff-launcher — Built App Preview (09f02a4)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #0b0f17;
+      --foreground: #f3f6fb;
+      --card: #131a27;
+      --card-border: rgba(255, 255, 255, 0.10);
+      --border: rgba(255, 255, 255, 0.14);
+      --muted-foreground: #94a3b8;
+      --primary: #6ea8ff;
+      --primary-foreground: #06101f;
+      --secondary: #1b2538;
+      --secondary-foreground: #e2e8f0;
+    }
+
+    /* Exact Galaxy S26 Ultra frame & built Theme.kt tokens scoped strictly inside .s26-bezel */
+    .s26-bezel {
+      width: 100%;
+      max-width: 374px;
+      height: 772px;
+      border-radius: 36px;
+      padding: 8px;
+      background: linear-gradient(155deg, #2b2f36 0%, #14171c 45%, #23272e 100%);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+    }
+
+    .s26-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 28px;
+      overflow: hidden;
+      position: relative;
+      color: #F3F6FB;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --jl-glass: rgba(16, 21, 32, 0.60);
+      --jl-glass-elevated: rgba(19, 25, 38, 0.80);
+      --jl-border: rgba(255, 255, 255, 0.18);
+      --jl-modal: #121824;
+      --jl-card: #1A2233;
+      --jl-text: #F3F6FB;
+      --jl-muted: rgba(226, 232, 240, 0.72);
+      --jl-work: #6EA8FF;
+      --jl-home: #5ED4A8;
+      --jl-warn-bg: rgba(244, 178, 102, 0.18);
+      --jl-warn-border: rgba(244, 178, 102, 0.40);
+      --jl-warn-text: #FDE68A;
+      --jl-danger: #F87171;
+      --jl-briefing-scrim: rgba(11, 16, 24, 0.90);
+      --jl-search-scrim: rgba(11, 16, 24, 0.94);
+      --jl-accent: #6EA8FF;
+    }
+
+    .s26-screen[data-mode="WORK"] {
+      background: linear-gradient(180deg, #15253A 0%, #0E1726 52%, #090D15 100%);
+      --jl-accent: #6EA8FF;
+    }
+
+    .s26-screen[data-mode="HOME"] {
+      background: linear-gradient(180deg, #172722 0%, #101916 52%, #080C0B 100%);
+      --jl-accent: #5ED4A8;
+    }
+
+    .jl-glass {
+      background: var(--jl-glass);
+      border: 1px solid var(--jl-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+
+    .jl-glass-elevated {
+      background: var(--jl-glass-elevated);
+      border: 1px solid var(--jl-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .jl-label-shadow {
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.67);
+    }
+
+    /* Full-height 3-page HorizontalPager: page 0 = Briefing, page 1 = Front, page 2 = Secondary */
+    .jl-pager-viewport {
+      position: relative;
+      width: 100%;
+      height: calc(100% - 34px);
+      overflow: hidden;
+    }
+
+    .jl-pager-track {
+      display: flex;
+      width: 300%;
+      height: 100%;
+      transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .jl-pager-track.is-dragging {
+      transition: none;
+    }
+
+    .jl-page {
+      width: 33.333333%;
+      height: 100%;
+      flex-shrink: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Always-composed Layer 2 (top widgets) & Layer 3 (bottom thumb cluster) sliding smoothly on Page 0 */
+    .jl-overlay-layer {
+      transition: transform 0.30s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      will-change: transform, opacity;
+    }
+    .jl-overlay-layer.is-dragging {
+      transition: none;
+    }
+
+    /* Hide scrollbar inside simulated phone surfaces */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Configurable right-edge Samsung Edge Panel safe zone (default 32dp) */
+    .edge-safe-zone {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 32px;
+      z-index: 32;
+      pointer-events: none;
+      transition: width 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+    .edge-safe-zone.is-visible {
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(110, 168, 255, 0.20),
+        rgba(110, 168, 255, 0.20) 4px,
+        rgba(110, 168, 255, 0.05) 4px,
+        rgba(110, 168, 255, 0.05) 8px
+      );
+      border-left: 1px dashed rgba(110, 168, 255, 0.75);
+    }
+
+    .edge-handle-btn {
+      position: absolute;
+      right: 0;
+      top: 196px;
+      width: 22px;
+      height: 86px;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 2px;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+    }
+    .edge-handle-pill {
+      width: 4px;
+      height: 60px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.42);
+      transition: width 0.15s ease, background 0.15s ease;
+    }
+    .edge-handle-btn:hover .edge-handle-pill {
+      width: 6px;
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .work-badge {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #1d4ed8;
+      color: #ffffff;
+      border: 1.5px solid #0e1726;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 py-5 sm:px-6 lg:py-7 space-y-5 min-w-0">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[var(--border)]">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-[var(--foreground)]">jeff-launcher · Built App Preview</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] font-mono">09f02a4</span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
+          Interactive simulation matching your compiled Galaxy S26 Ultra launcher: exact <code>Theme.kt</code> tokens, layered 3-page pager, bottom-weighted fixed grids, Dæly/Weather widgets, 3-icon dock, Briefing modes, Search, Settings, and 32 dp Samsung Edge safe zone.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
+        <a href="https://github.com/jeffstahlnecker/jeff-launcher" target="_blank" rel="noopener noreferrer" class="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition no-underline">GitHub Repo</a>
+        <a href="https://github.com/jeffstahlnecker/jeff-launcher/actions/workflows/android-build.yml" target="_blank" rel="noopener noreferrer" class="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition no-underline">APK Builds</a>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-[minmax(0,390px)_1fr] gap-6 items-start min-w-0">
+
+      <!-- Left: Samsung Galaxy S26 Ultra Simulator -->
+      <section class="flex flex-col items-center min-w-0 w-full">
+        <div class="s26-bezel" id="phoneFrame">
+          <div class="s26-screen" id="phoneScreen" data-mode="WORK">
+
+            <!-- Android Status Bar -->
+            <div class="flex items-center justify-between px-5 pt-2.5 pb-1 relative z-20" style="height: 34px; font-variant-numeric: tabular-nums;">
+              <div class="flex items-center gap-1.5 font-semibold" style="font-size: 11px;">
+                <span id="statusClock">10:15</span>
+                <span id="statusWorkBadge" title="Android Work Profile Active" class="inline-flex items-center justify-center rounded px-1 py-0.5" style="background: rgba(110,168,255,0.26); color: #bfdbfe;">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+                </span>
+              </div>
+              <div style="width: 11px; height: 11px; border-radius: 999px; background: #050608; border: 1px solid rgba(255,255,255,0.16);"></div>
+              <div class="flex items-center gap-1.5" style="font-size: 10.5px; opacity: 0.9;">
+                <span style="font-weight: 600;">5G</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+                <svg width="16" height="11" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="2" width="19" height="10" rx="2"/><rect x="3.5" y="4.5" width="12" height="5" rx="0.8" fill="currentColor" stroke="none"/><path d="M22 5v4" stroke-linecap="round"/></svg>
+              </div>
+            </div>
+
+            <!-- Layered Box matching LauncherRoot.kt -->
+            <div class="jl-pager-viewport" id="pagerViewport">
+
+              <!-- LAYER 1: Full-height 3-Page HorizontalPager (0=Briefing, 1=Front, 2=Other) -->
+              <div class="jl-pager-track" id="pagerTrack" style="transform: translateX(-33.333333%);">
+
+                <!-- Page 0 (-1): Personal Briefing (100% height from pixel 0, zero snap!) -->
+                <div class="jl-page flex flex-col" id="pageBriefing" style="background: var(--jl-briefing-scrim);">
+                  <div class="px-4 pt-2 pb-2 flex items-center justify-between gap-2 shrink-0">
+                    <div class="min-w-0 flex-1">
+                      <div class="font-semibold tracking-tight" style="font-size: 19px; color: #F3F6FB;">Personal Briefing</div>
+                      <div class="truncate" style="font-size: 10px; color: var(--jl-muted);" id="briefingSubtitle">Built-in preview · 10:15</div>
+                    </div>
+                    <div class="flex items-center gap-0.5 shrink-0">
+                      <button type="button" data-action="refresh-briefing" class="bg-transparent border-0 p-2 rounded-full cursor-pointer" style="color: #F3F6FB;" title="Refresh briefing" aria-label="Refresh briefing">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                      </button>
+                      <button type="button" data-action="open-settings" class="bg-transparent border-0 p-2 rounded-full cursor-pointer" style="color: #F3F6FB;" title="Configure briefing" aria-label="Configure briefing">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div id="briefingStaleBanner" class="hidden mx-4 mb-2 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0" style="background: var(--jl-warn-bg); border: 1px solid var(--jl-warn-border); color: var(--jl-warn-text); font-size: 11px;">
+                    <span class="truncate">Showing cached briefing · Host unreachable</span>
+                    <button type="button" data-action="refresh-briefing" class="bg-transparent border-0 cursor-pointer font-semibold shrink-0" style="color: var(--jl-warn-text); font-size: 11px;">Retry</button>
+                  </div>
+                  <div id="briefingBody" class="flex-1 overflow-y-auto no-scrollbar px-4 pb-6"></div>
+                </div>
+
+                <!-- Page 1: Active Mode Front Page -->
+                <div class="jl-page flex flex-col justify-end px-3" id="page1" style="padding-top: 236px; padding-bottom: 186px;"></div>
+
+                <!-- Page 2: Secondary Page -->
+                <div class="jl-page flex flex-col justify-end px-3" id="page2" style="padding-top: 236px; padding-bottom: 186px;"></div>
+              </div>
+
+              <!-- LAYER 2: Single Persistent Top Widget Strip (Always composed, slides smoothly off on Page 0) -->
+              <div id="topWidgetsLayer" class="jl-overlay-layer absolute top-0 left-0 right-0 px-4 pt-2.5 space-y-2 z-15">
+                <div id="calendarWidgetHost"></div>
+                <div id="weatherWidgetHost"></div>
+              </div>
+
+              <!-- LAYER 3: Bottom Thumb Cluster (End-of-work prompt + ModeControlBar + Dots + 3-icon Dock + Search hint) -->
+              <div id="bottomClusterLayer" class="jl-overlay-layer absolute bottom-0 left-0 right-0 pt-1.5 pb-2.5 flex flex-col items-center gap-2 z-15">
+                <!-- End-of-work one-tap prompt (never auto-pauses) -->
+                <div id="endOfWorkBanner" class="hidden w-full px-6">
+                  <div class="jl-glass-elevated rounded-[14px] px-3 py-1.5 flex items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6EA8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+                      <span class="font-medium truncate" style="font-size: 11px;">Work hours ended</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-action="pause-work-profile" class="bg-transparent border-0 cursor-pointer font-semibold px-1.5 py-1" style="color: #6EA8FF; font-size: 10.5px;">Pause work profile</button>
+                      <button type="button" data-action="dismiss-eow" class="bg-transparent border-0 cursor-pointer p-1" style="color: var(--jl-muted);" aria-label="Dismiss">✕</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Mode Pill + Settings Gear Row -->
+                <div class="w-full px-6 flex items-center justify-between gap-2">
+                  <button type="button" data-action="open-override" class="jl-glass rounded-full px-3 py-1.5 flex items-center gap-1.5 cursor-pointer" style="color: #F3F6FB;">
+                    <span id="modeDot" class="rounded-full shrink-0" style="width: 8px; height: 8px; background: #6EA8FF;"></span>
+                    <span id="modePillLabel" class="font-semibold" style="font-size: 12px;">Work</span>
+                    <span id="modePillSub" style="font-size: 11px; color: var(--jl-muted);">· Work page</span>
+                    <span id="modeClearBtn" data-action="clear-override" class="hidden ml-0.5 cursor-pointer" style="color: var(--jl-muted); font-size: 11px;" title="Clear override">✕</span>
+                  </button>
+                  <button type="button" data-action="open-settings" class="jl-glass rounded-full flex items-center justify-center cursor-pointer" style="width: 34px; height: 34px; color: #F3F6FB;" aria-label="Launcher settings">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  </button>
+                </div>
+
+                <!-- 3 Page Dots -->
+                <div class="flex items-center gap-1.5" id="pageDots"></div>
+
+                <!-- Exact 3-Icon Persistent Dock: Phone, Messages, Signal -->
+                <div class="w-full px-6">
+                  <div id="persistentDock" class="jl-glass rounded-[24px] px-4 py-2.5 flex items-center justify-evenly"></div>
+                </div>
+
+                <!-- Swipe up hint -->
+                <button type="button" data-action="open-search" class="bg-transparent border-0 cursor-pointer py-0.5 px-3" style="color: rgba(226,232,240,0.68); font-size: 10.5px;">
+                  Swipe up for search
+                </button>
+              </div>
+            </div>
+
+            <!-- Right-Edge Samsung Edge Panel Safe Zone -->
+            <div class="edge-safe-zone" id="edgeSafeZone"></div>
+            <button type="button" class="edge-handle-btn" id="edgeHandleBtn" title="Samsung Edge Panel safe zone — drag left or tap" aria-label="Open Samsung Edge Panel">
+              <span class="edge-handle-pill"></span>
+            </button>
+
+            <!-- SearchOverlay -->
+            <div id="searchOverlay" class="hidden absolute inset-0 z-40 flex flex-col px-4 pt-9 pb-4" style="background: var(--jl-search-scrim);">
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="flex-1 flex items-center gap-2 rounded-2xl px-3" style="height: 44px; background: var(--jl-card); border: 1px solid var(--jl-work);">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(226,232,240,0.72)" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="searchInput" type="text" autocomplete="off" placeholder="Search apps…" class="flex-1 min-w-0 bg-transparent border-0 outline-none" style="color: #F3F6FB; font-size: 13px;" />
+                  <button type="button" id="searchClearBtn" class="hidden bg-transparent border-0 cursor-pointer" style="color: var(--jl-muted); font-size: 12px;">✕</button>
+                </div>
+                <button type="button" data-action="close-search" class="bg-transparent border-0 cursor-pointer font-medium px-2" style="color: var(--jl-work); font-size: 12.5px;">Close</button>
+              </div>
+              <div id="searchSuggestedSection" class="mt-3 shrink-0">
+                <div class="mb-1.5" style="font-size: 11px; color: var(--jl-muted);">Suggested</div>
+                <div id="searchSuggestedRow" class="flex items-center gap-2 overflow-x-auto no-scrollbar"></div>
+              </div>
+              <div class="mt-3 mb-1.5 shrink-0" style="font-size: 11px; color: var(--jl-muted);" id="searchListHeading">All Apps</div>
+              <div id="searchResultsList" class="flex-1 overflow-y-auto no-scrollbar space-y-1"></div>
+            </div>
+
+            <!-- SettingsScreen -->
+            <div id="settingsOverlay" class="hidden absolute inset-0 z-40 flex flex-col pt-8" style="background: var(--jl-modal);">
+              <div class="px-2 py-2 flex items-center gap-1 shrink-0" style="border-bottom: 1px solid rgba(255,255,255,0.08);">
+                <button type="button" data-action="close-settings" class="bg-transparent border-0 p-2 cursor-pointer" style="color: #F3F6FB;" aria-label="Back">←</button>
+                <span class="font-semibold" style="font-size: 17px;">Launcher Settings</span>
+              </div>
+              <div id="settingsBody" class="flex-1 overflow-y-auto no-scrollbar px-4 py-3 space-y-3 pb-8"></div>
+            </div>
+
+            <!-- ModeOverrideDialog -->
+            <div id="overrideDialog" class="hidden absolute inset-0 z-45 flex items-center justify-center px-5" style="background: rgba(0, 0, 0, 0.58);">
+              <div class="w-full rounded-3xl p-4 space-y-2.5 shadow-2xl" style="background: var(--jl-modal); border: 1px solid var(--jl-border);">
+                <div class="font-semibold" style="font-size: 16px;" id="overrideTitle">Switch to Home mode</div>
+                <p style="font-size: 11.5px; color: var(--jl-muted); line-height: 1.4;">Pick when the schedule takes over again. Notifications are never muted by the launcher.</p>
+                <div class="space-y-1.5" id="overridePresets"></div>
+                <div class="pt-1 space-y-1.5" style="border-top: 1px solid rgba(255,255,255,0.10);">
+                  <div class="font-medium" style="font-size: 11px; color: var(--jl-muted);">Pick custom date &amp; time…</div>
+                  <div class="flex items-center gap-1.5">
+                    <input id="customOverrideDt" type="datetime-local" class="flex-1 min-w-0 rounded-lg px-2 py-1.5 outline-none" style="background: var(--jl-card); border: 1px solid var(--jl-border); color: #F3F6FB; font-size: 11px;" />
+                    <button type="button" data-action="apply-custom-override" class="rounded-lg px-2.5 py-1.5 border-0 cursor-pointer font-semibold" style="background: var(--jl-work); color: #06101F; font-size: 11px;">Set</button>
+                  </div>
+                </div>
+                <button type="button" data-action="toggle-wp-from-dialog" id="overrideWpBtn" class="w-full rounded-xl py-2 cursor-pointer font-medium" style="background: transparent; border: 1px solid rgba(255,255,255,0.22); color: #F3F6FB; font-size: 11.5px;">Pause Work Profile Now</button>
+                <div class="flex items-center justify-end gap-2 pt-1">
+                  <button type="button" data-action="clear-override" id="overrideResumeBtn" class="hidden bg-transparent border-0 cursor-pointer font-medium px-2 py-1" style="color: var(--jl-work); font-size: 12px;">Resume Schedule</button>
+                  <button type="button" data-action="close-override" class="bg-transparent border-0 cursor-pointer font-medium px-2 py-1" style="color: var(--jl-muted); font-size: 12px;">Cancel</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Shortcut Editor Dialog (Antigravity) -->
+            <div id="shortcutDialog" class="hidden absolute inset-0 z-45 flex items-center justify-center px-5" style="background: rgba(0, 0, 0, 0.62);">
+              <div class="w-full rounded-3xl p-4 space-y-3 shadow-2xl" style="background: var(--jl-modal); border: 1px solid var(--jl-border);">
+                <div class="font-semibold" style="font-size: 15.5px;" id="shortcutDialogTitle">Configure Antigravity Shortcut</div>
+                <div class="space-y-2">
+                  <label class="block" style="font-size: 10.5px; color: var(--jl-muted);">Label
+                    <input id="scLabelInput" type="text" class="mt-1 w-full rounded-lg px-2.5 py-2 outline-none" style="background: var(--jl-card); border: 1px solid var(--jl-border); color: #F3F6FB; font-size: 12px;" />
+                  </label>
+                  <label class="block" style="font-size: 10.5px; color: var(--jl-muted);">URL (opens in Brave)
+                    <input id="scUrlInput" type="text" placeholder="antigravity.local or Tailscale address" class="mt-1 w-full rounded-lg px-2.5 py-2 outline-none" style="background: var(--jl-card); border: 1px solid var(--jl-border); color: #F3F6FB; font-size: 12px;" />
+                  </label>
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                  <button type="button" data-action="close-shortcut-dialog" class="bg-transparent border-0 cursor-pointer px-2.5 py-1.5" style="color: var(--jl-muted); font-size: 12px;">Cancel</button>
+                  <button type="button" data-action="save-shortcut" class="rounded-xl border-0 cursor-pointer px-4 py-1.5 font-semibold" style="background: var(--jl-work); color: #06101F; font-size: 12px;">Save</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Slot Long-Press Action Dialog -->
+            <div id="slotActionDialog" class="hidden absolute inset-0 z-45 flex items-center justify-center px-6" style="background: rgba(0, 0, 0, 0.58);">
+              <div class="w-full rounded-3xl p-4 space-y-1.5 shadow-2xl" style="background: var(--jl-modal); border: 1px solid var(--jl-border);">
+                <div class="font-semibold pb-1" style="font-size: 15px;" id="slotActionTitle">App</div>
+                <div id="slotActionButtons" class="flex flex-col items-start gap-0.5"></div>
+                <div class="flex justify-end pt-1">
+                  <button type="button" data-action="close-slot-dialog" class="bg-transparent border-0 cursor-pointer px-2 py-1" style="color: var(--jl-muted); font-size: 12px;">Close</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Samsung Edge Panel Overlay -->
+            <div id="edgePanelOverlay" class="hidden absolute inset-0 z-45" style="background: rgba(4, 7, 12, 0.42);">
+              <div class="absolute right-2 top-20 bottom-28 w-24 rounded-3xl p-2 flex flex-col gap-2 shadow-2xl" style="background: rgba(20, 26, 38, 0.94); border: 1px solid rgba(255,255,255,0.20);">
+                <div class="text-center pb-1" style="border-bottom: 1px solid rgba(255,255,255,0.12);">
+                  <div class="font-semibold" style="font-size: 9px; color: #bfdbfe; letter-spacing: 0.04em;">EDGE PANEL</div>
+                  <div style="font-size: 8px; color: var(--jl-muted);">Tap to split</div>
+                </div>
+                <div id="edgePanelApps" class="flex-1 flex flex-col items-center gap-2 overflow-y-auto no-scrollbar py-0.5"></div>
+                <button type="button" data-action="close-edge" class="rounded-xl py-1 cursor-pointer border-0 font-medium" style="background: rgba(255,255,255,0.12); color: #F3F6FB; font-size: 9px;">Close</button>
+              </div>
+            </div>
+
+            <!-- Split-Screen Multitasking Preview -->
+            <div id="splitScreenOverlay" class="hidden absolute inset-0 z-50 flex flex-col" style="background: #070a10;">
+              <div class="pt-9 px-3 pb-2 flex items-center justify-between" style="background: #0f1624; border-bottom: 1px solid rgba(255,255,255,0.12);">
+                <span class="font-semibold flex items-center gap-1.5" style="font-size: 11px; color: #bfdbfe;">Samsung Split View</span>
+                <button type="button" data-action="exit-split" class="rounded-full px-2.5 py-1 border-0 cursor-pointer font-semibold" style="background: rgba(255,255,255,0.16); color: #F3F6FB; font-size: 10px;">Exit Split</button>
+              </div>
+              <div class="flex-1 p-3.5 flex flex-col justify-between" style="background: linear-gradient(160deg, #162238, #0d1422);">
+                <div class="font-semibold" style="font-size: 13px;" id="splitTopTitle">Outlook</div>
+                <div class="jl-glass rounded-2xl p-3" style="font-size: 11px; color: var(--jl-muted);">Current app stays active in the upper half.</div>
+              </div>
+              <div class="flex items-center justify-center" style="height: 20px; background: #04060a;">
+                <span class="rounded-full" style="width: 38px; height: 4px; background: rgba(255,255,255,0.38);"></span>
+              </div>
+              <div class="flex-1 p-3.5 flex flex-col justify-between" style="background: linear-gradient(160deg, #241936, #100e1c);">
+                <div class="flex items-center gap-2">
+                  <span id="splitBottomIcon"></span>
+                  <div>
+                    <div class="font-semibold" style="font-size: 13px;" id="splitBottomTitle">Claude</div>
+                    <div style="font-size: 10px; color: var(--jl-muted);">Pulled from Samsung Edge Panel</div>
+                  </div>
+                </div>
+                <div class="jl-glass rounded-2xl p-3" style="font-size: 11px; color: var(--jl-muted);">
+                  Right bezel <span id="splitSafeDpText">32</span> dp stayed untouched by the launcher pager, so Edge Panel drag-to-split worked normally.
+                </div>
+              </div>
+            </div>
+
+            <!-- Toast -->
+            <div id="toast" class="hidden absolute left-4 right-4 z-50 rounded-2xl px-3 py-2 flex items-center gap-2 shadow-xl" style="top: 42px; background: rgba(18, 24, 36, 0.96); border: 1px solid var(--jl-border); font-size: 11px;">
+              <span class="rounded-full shrink-0" style="width: 7px; height: 7px; background: var(--jl-accent);"></span>
+              <span id="toastText" class="truncate flex-1 font-medium"></span>
+            </div>
+          </div>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-2.5 text-center max-w-[360px]">
+          Swipe left/right to move between Briefing, Page 1, and Page 2. Swipe up anywhere on the grid for Search. Drag inside the right bezel for Samsung Edge Panel.
+        </p>
+      </section>
+
+      <!-- Right: Scenario Controls & Fidelity Notes -->
+      <section class="space-y-4 min-w-0">
+
+        <!-- Time / Mode Presets -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">1. Time &amp; Mode Scenarios</h2>
+            <span id="activeScenarioNote" class="text-xs text-[var(--muted-foreground)]">Mon–Fri 07:30–16:30 → Work in front</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="scenarioButtons">
+            <button type="button" data-scenario="workday" class="scenario-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Workday</div>
+              <div class="opacity-75 mt-0.5">Mon 10:15</div>
+            </button>
+            <button type="button" data-scenario="afterwork" class="scenario-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">After Work</div>
+              <div class="opacity-75 mt-0.5">Mon 16:35</div>
+            </button>
+            <button type="button" data-scenario="weekend" class="scenario-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Weekend</div>
+              <div class="opacity-75 mt-0.5">Sat 11:00</div>
+            </button>
+            <button type="button" data-scenario="vacation" class="scenario-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left">
+              <div class="font-semibold">Vacation Day</div>
+              <div class="opacity-75 mt-0.5">Tue 09:30</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick View Jumps -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">2. Jump to Any Screen</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <button type="button" data-action="go-briefing" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">← Briefing (-1)</button>
+            <button type="button" data-action="go-page1" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Page 1 (Front)</button>
+            <button type="button" data-action="go-page2" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Page 2 (Other)</button>
+            <button type="button" data-action="open-search" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Search ↑</button>
+            <button type="button" data-action="open-settings" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Settings</button>
+            <button type="button" data-action="open-edge" class="text-xs font-medium px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] cursor-pointer hover:opacity-90">Edge Panel ◧</button>
+          </div>
+        </div>
+
+        <!-- Briefing Format & Toggles -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">3. Briefing &amp; Ergonomic Toggles</h2>
+          <div class="flex flex-wrap gap-1.5" id="briefingFormatBtns">
+            <button type="button" data-bfmt="sample" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Setup Preview</button>
+            <button type="button" data-bfmt="html" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Claude HTML</button>
+            <button type="button" data-bfmt="markdown" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Markdown</button>
+            <button type="button" data-bfmt="json" class="bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer">Nested JSON</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs text-[var(--muted-foreground)]">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkStaleBanner" type="checkbox" class="accent-[var(--primary)]" />
+              Simulate offline / stale-cache banner
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkSafeZone" type="checkbox" class="accent-[var(--primary)]" />
+              Highlight <span id="safeZoneLabel">32</span> dp Edge safe zone
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="chkBoundWidgets" type="checkbox" checked class="accent-[var(--primary)]" />
+              Show bound Dæly &amp; Weather widgets
+            </label>
+          </div>
+        </div>
+
+        <!-- Live Event Log & Fidelity Notes -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+          <div class="text-xs text-[var(--muted-foreground)]">
+            Last action: <strong id="eventLog" class="text-[var(--foreground)] font-medium">Loaded built Work mode layout (Page 1)</strong>
+          </div>
+          <div class="border-t border-[var(--card-border)] pt-2.5 space-y-1 text-xs text-[var(--muted-foreground)]">
+            <p><strong class="text-[var(--foreground)]">Try these exact fixes from commit 09f02a4:</strong></p>
+            <ul class="list-disc pl-4 space-y-1">
+              <li>Switch to <strong class="text-[var(--foreground)]">After Work (16:35)</strong> — Home flips to Page 1 and the quiet one-tap <em>Pause work profile</em> prompt appears above the mode pill (never auto-pauses).</li>
+              <li>Swipe to <strong class="text-[var(--foreground)]">Briefing (-1)</strong> — fills 100% height cleanly while the single Dæly + Weather widget strip and dock slide off to the right.</li>
+              <li>Open <strong class="text-[var(--foreground)]">Search ↑</strong> — Instagram is absent from Suggested &amp; All Apps, appears instantly when you type <code>inst</code> with no extra pill badge.</li>
+              <li>Tap <strong class="text-[var(--foreground)]">Antigravity</strong> on the Home page to set its Brave URL and watch the amber <em>Set URL</em> badge clear.</li>
+            </ul>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Exact seeded app catalog matching DefaultLayoutSeeder.kt
+      const APPS = {
+        // Dock (exact 3)
+        phone: { id: 'phone', label: 'Phone', pkg: 'com.samsung.android.dialer', color: '#22c55e', icon: 'phone', work: false },
+        messages: { id: 'messages', label: 'Messages', pkg: 'com.google.android.apps.messaging', color: '#3b82f6', icon: 'chat', work: false },
+        signal: { id: 'signal', label: 'Signal', pkg: 'org.thoughtcrime.securesms', color: '#3a76f0', icon: 'lock', work: false },
+
+        // Work page (exact 7)
+        outlook: { id: 'outlook', label: 'Outlook', pkg: 'com.microsoft.office.outlook', color: '#0284c7', icon: 'mail', work: true },
+        claude: { id: 'claude', label: 'Claude', pkg: 'com.anthropic.claude', color: '#d97757', icon: 'spark', work: false },
+        confluence: { id: 'confluence', label: 'Confluence', pkg: 'com.atlassian.android.confluence.core', color: '#2563eb', icon: 'layers', work: true },
+        chrome_w: { id: 'chrome_w', label: 'Chrome', pkg: 'com.android.chrome', color: '#1d4ed8', icon: 'globe', work: true },
+        slack_w: { id: 'slack_w', label: 'Slack', pkg: 'com.Slack', color: '#611f69', icon: 'hash', work: true },
+        linkedin: { id: 'linkedin', label: 'LinkedIn', pkg: 'com.linkedin.android', color: '#0a66c2', icon: 'user', work: false },
+        wa_biz: { id: 'wa_biz', label: 'WA Business', pkg: 'com.whatsapp.w4b', color: '#16a34a', icon: 'briefchat', work: false, taggedWork: true },
+
+        // Home page (exact 10 installed apps + Antigravity shortcut)
+        ha: { id: 'ha', label: 'Home Assist', pkg: 'io.homeassistant.companion.android', color: '#0ea5e9', icon: 'home', work: false },
+        immich: { id: 'immich', label: 'Immich', pkg: 'app.alextran.immich', color: '#6366f1', icon: 'image', work: false },
+        brave: { id: 'brave', label: 'Brave', pkg: 'com.brave.browser', color: '#fb542b', icon: 'shield', work: false },
+        whatsapp: { id: 'whatsapp', label: 'WhatsApp', pkg: 'com.whatsapp', color: '#22c55e', icon: 'chat', work: false },
+        threema: { id: 'threema', label: 'Threema', pkg: 'ch.threema.app', color: '#334155', icon: 'key', work: false },
+        fairemail: { id: 'fairemail', label: 'FairEmail', pkg: 'eu.faircode.email', color: '#0891b2', icon: 'mail', work: false },
+        audible: { id: 'audible', label: 'Audible', pkg: 'com.audible.application', color: '#f97316', icon: 'book', work: false },
+        applemusic: { id: 'applemusic', label: 'Apple Music', pkg: 'com.apple.android.music', color: '#f43f5e', icon: 'music', work: false },
+        bitwarden: { id: 'bitwarden', label: 'Bitwarden', pkg: 'com.x8bit.bitwarden', color: '#2563eb', icon: 'vault', work: false },
+
+        // Excluded distraction app (never on any page, never in suggestions/empty list)
+        instagram: { id: 'instagram', label: 'Instagram', pkg: 'com.instagram.android', color: '#e1306c', icon: 'camera', work: false, excluded: true },
+
+        // Other installed apps for realistic search
+        maps: { id: 'maps', label: 'Maps', pkg: 'com.google.android.apps.maps', color: '#10b981', icon: 'pin', work: false },
+        notes: { id: 'notes', label: 'Notes', pkg: 'com.samsung.android.app.notes', color: '#eab308', icon: 'note', work: false }
+      };
+
+      const state = {
+        mode: 'WORK',
+        scenario: 'workday',
+        clock: '10:15',
+        page: 1, // 0 briefing, 1 front, 2 other
+        workProfilePaused: false,
+        eowDismissed: false,
+        overrideLabel: null,
+        vacationTitle: null,
+        boundCalendar: true,
+        boundWeather: true,
+        briefingFormat: 'sample',
+        briefingStale: false,
+        allowHtmlJs: true,
+        safeZoneDp: 32,
+        showSafeZone: false,
+        dock: ['phone', 'messages', 'signal'],
+        workItems: ['outlook', 'claude', 'confluence', 'chrome_w', 'slack_w', 'linkedin', 'wa_biz'],
+        homeItems: ['ha', 'immich', 'brave', 'signal', 'whatsapp', 'threema', 'fairemail', 'sc:antigravity', 'audible', 'applemusic', 'bitwarden'],
+        shortcut: { id: 'antigravity', label: 'Antigravity', url: '' },
+        launchCounts: { signal: 24, brave: 19, outlook: 15, claude: 12, instagram: 99 },
+        activeSlotContext: null
+      };
+
+      let toastTimer = null;
+
+      function iconSvg(name, size) {
+        const s = size || 22;
+        const c = '#ffffff';
+        const p = `width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+        switch (name) {
+          case 'phone': return `<svg ${p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+          case 'chat': return `<svg ${p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+          case 'briefchat': return `<svg ${p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9 10h6"/></svg>`;
+          case 'lock': return `<svg ${p}><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+          case 'mail': return `<svg ${p}><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>`;
+          case 'spark': return `<svg ${p}><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>`;
+          case 'layers': return `<svg ${p}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`;
+          case 'globe': return `<svg ${p}><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+          case 'hash': return `<svg ${p}><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>`;
+          case 'user': return `<svg ${p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+          case 'home': return `<svg ${p}><path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>`;
+          case 'image': return `<svg ${p}><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
+          case 'shield': return `<svg ${p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+          case 'key': return `<svg ${p}><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.8 12.2 8.2-8.2"/><path d="m15 8 3 3"/></svg>`;
+          case 'book': return `<svg ${p}><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+          case 'music': return `<svg ${p}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+          case 'vault': return `<svg ${p}><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="3"/></svg>`;
+          case 'camera': return `<svg ${p}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+          case 'pin': return `<svg ${p}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+          case 'note': return `<svg ${p}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+          default: return `<svg ${p}><circle cx="12" cy="12" r="8"/></svg>`;
+        }
+      }
+
+      function briefcaseSvg() {
+        return `<svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>`;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+      }
+
+      function log(msg) {
+        document.getElementById('eventLog').textContent = msg;
+      }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toastText').textContent = msg;
+        el.classList.remove('hidden');
+        log(msg);
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function iconTileHtml(itemKey, sizePx) {
+        const dim = sizePx || 50;
+        const r = Math.round(dim * 0.28);
+        if (itemKey === 'sc:antigravity') {
+          const needsUrl = !state.shortcut.url.trim();
+          return `
+            <span class="relative inline-flex items-center justify-center shrink-0" style="width:${dim}px; height:${dim}px;">
+              <span class="inline-flex items-center justify-center w-full h-full" style="border-radius:${r}px; background: linear-gradient(135deg, #5B8DEF, rgba(91,141,239,0.72)); border: 1px solid rgba(255,255,255,0.26);">
+                ${iconSvg('globe', Math.round(dim * 0.48))}
+              </span>
+              ${needsUrl ? `<span class="absolute bottom-0 rounded-full font-semibold" style="font-size:8px; padding:1px 5px; background: rgba(11,16,24,0.90); color:#FDE68A; border:1px solid rgba(244,178,102,0.45); line-height:1.15;">Set URL</span>` : ''}
+            </span>`;
+        }
+        const app = APPS[itemKey];
+        if (!app) return '';
+        const dimmed = app.work && state.workProfilePaused;
+        return `
+          <span class="relative inline-flex items-center justify-center shrink-0" style="width:${dim}px; height:${dim}px; border-radius:${r}px; background: linear-gradient(155deg, ${app.color}, ${app.color}cc); box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), 0 3px 8px rgba(0,0,0,0.28); ${dimmed ? 'opacity:0.46; filter:grayscale(0.6);' : ''}">
+            ${iconSvg(app.icon, Math.round(dim * 0.48))}
+            ${app.work ? `<span class="work-badge" title="Work Profile">${briefcaseSvg()}</span>` : ''}
+          </span>`;
+      }
+
+      // Layer 2: Persistent Dæly Calendar & Weather widgets (always shown on Pages 1 & 2)
+      function renderWidgets() {
+        const calHost = document.getElementById('calendarWidgetHost');
+        const weaHost = document.getElementById('weatherWidgetHost');
+
+        if (state.boundCalendar) {
+          calHost.innerHTML = `
+            <div class="jl-glass rounded-[18px] p-3" style="min-height: 126px;">
+              <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="rounded-full" style="width:7px; height:7px; background:#5ED4A8;"></span>
+                  <span class="font-semibold" style="font-size:10.5px; color:#5ED4A8; letter-spacing:0.03em;">DÆLY CALENDAR · FAMILY</span>
+                </div>
+                <span style="font-size:9.5px; color:var(--jl-muted);">Mon, Dec 21</span>
+              </div>
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="rounded-full shrink-0" style="width:3px; height:22px; background:#5ED4A8;"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium truncate" style="font-size:11.5px;">Soccer practice · Leo</div>
+                    <div style="font-size:9.5px; color:var(--jl-muted);">15:30 – 17:00 · Field 2</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="rounded-full shrink-0" style="width:3px; height:22px; background:#F4B266;"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium truncate" style="font-size:11.5px;">Family dinner at home</div>
+                    <div style="font-size:9.5px; color:var(--jl-muted);">18:00 · Kitchen</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="rounded-full shrink-0" style="width:3px; height:22px; background:#6EA8FF;"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="font-medium truncate" style="font-size:11.5px;">Tomorrow · Dentist · Mia</div>
+                    <div style="font-size:9.5px; color:var(--jl-muted);">09:15 · Always visible in Work mode</div>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        } else {
+          calHost.innerHTML = `
+            <button type="button" data-action="bind-cal" class="w-full text-left jl-glass rounded-[16px] px-3.5 py-3 flex items-center gap-3 cursor-pointer" style="color:#F3F6FB;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#5ED4A8" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <div>
+                <div class="font-medium" style="font-size:12.5px;">Add Dæly Calendar widget</div>
+                <div style="font-size:10px; color:var(--jl-muted);">Always visible on both Work and Home pages</div>
+              </div>
+            </button>`;
+        }
+
+        if (state.boundWeather) {
+          weaHost.innerHTML = `
+            <div class="jl-glass rounded-[18px] px-3.5 py-2.5 flex items-center justify-between" style="height: 66px;">
+              <div class="flex items-center gap-2.5">
+                <span class="font-light" style="font-size:28px; line-height:1; font-variant-numeric:tabular-nums;">11°</span>
+                <div>
+                  <div class="font-medium" style="font-size:11.5px;">Partly Cloudy</div>
+                  <div style="font-size:9.5px; color:var(--jl-muted);">H: 13° · L: 6° · Feels like 10°</div>
+                </div>
+              </div>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6EA8FF" stroke-width="1.9"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            </div>`;
+        } else {
+          weaHost.innerHTML = `
+            <button type="button" data-action="bind-weather" class="w-full text-left jl-glass rounded-[16px] px-3.5 py-2.5 flex items-center gap-3 cursor-pointer" style="color:#F3F6FB;">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#6EA8FF" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+              <div>
+                <div class="font-medium" style="font-size:12.5px;">Add Weather widget</div>
+                <div style="font-size:10px; color:var(--jl-muted);">Tap to select your preferred weather widget</div>
+              </div>
+            </button>`;
+        }
+      }
+
+      function renderGridPage(elId, title, items, pageKey) {
+        const el = document.getElementById(elId);
+        const tiles = items.map((itemKey, idx) => {
+          const isSc = itemKey === 'sc:antigravity';
+          const label = isSc ? state.shortcut.label : (APPS[itemKey]?.label || 'Uninstalled');
+          return `
+            <button type="button" data-launch-key="${escapeHtml(itemKey)}" data-slot-page="${pageKey}" data-slot-idx="${idx}" class="flex flex-col items-center gap-1.5 bg-transparent border-0 p-1 rounded-2xl cursor-pointer transition hover:opacity-85">
+              ${iconTileHtml(itemKey, 48)}
+              <span class="truncate w-full text-center jl-label-shadow" style="font-size:10.5px; color:#F3F6FB;">${escapeHtml(label)}</span>
+            </button>`;
+        }).join('');
+
+        el.innerHTML = `
+          <div class="w-full">
+            <div class="jl-label-shadow font-medium px-2 pb-2" style="font-size:11px; color:var(--jl-muted);">${escapeHtml(title)}</div>
+            <div class="grid grid-cols-4 gap-x-1.5 gap-y-3">${tiles}</div>
+          </div>`;
+      }
+
+      function renderDock() {
+        document.getElementById('persistentDock').innerHTML = state.dock.map((k, idx) => {
+          const app = APPS[k];
+          return `
+            <button type="button" data-launch-key="${k}" data-slot-page="dock" data-slot-idx="${idx}" class="flex flex-col items-center gap-1 bg-transparent border-0 p-0.5 cursor-pointer transition hover:scale-105">
+              ${iconTileHtml(k, 46)}
+              <span class="jl-label-shadow" style="font-size:10px; color:#F3F6FB;">${escapeHtml(app.label)}</span>
+            </button>`;
+        }).join('');
+      }
+
+      function renderBriefing() {
+        const sub = document.getElementById('briefingSubtitle');
+        const stale = document.getElementById('briefingStaleBanner');
+        const body = document.getElementById('briefingBody');
+        stale.classList.toggle('hidden', !state.briefingStale);
+
+        if (state.briefingFormat === 'sample') {
+          sub.textContent = `Built-in preview (connect Claude + Miniflux in Settings) · ${state.clock}`;
+          body.innerHTML = `
+            <div class="space-y-3" style="font-size:12.5px; color:var(--jl-muted); line-height:1.5;">
+              <div>
+                <div class="font-semibold" style="font-size:18px; color:#F3F6FB;">Personal Briefing</div>
+                <p class="mt-0.5">No Google Discover. No algorithmic feeds.</p>
+              </div>
+              <div style="height:1px; background:var(--jl-border);"></div>
+              <div class="font-semibold" style="font-size:15px; color:var(--jl-work);">Ready for Claude + Miniflux</div>
+              <p>This left-swipe panel displays your own briefing artifact — either hosted on a private URL (Tailscale / LAN / HTTPS with optional Bearer or Basic auth) or synced as a local file on your S26 Ultra.</p>
+              <ul class="space-y-1.5 pl-1">
+                <li><span style="color:#5ED4A8;">•</span> <strong style="color:#F3F6FB;">Supported formats:</strong> HTML (WebView), Markdown (native Compose), or nested JSON.</li>
+                <li><span style="color:#5ED4A8;">•</span> <strong style="color:#F3F6FB;">Offline-first:</strong> The last fetched briefing is cached locally so swiping left stays instant.</li>
+                <li><span style="color:#5ED4A8;">•</span> <strong style="color:#F3F6FB;">Links stay purposeful:</strong> External links open directly in Brave.</li>
+              </ul>
+              <div class="rounded-xl p-3 flex gap-2.5" style="background:var(--jl-card);">
+                <span class="rounded-full shrink-0" style="width:3px; background:#5ED4A8;"></span>
+                <span style="font-size:11.5px;">Open <strong style="color:#F3F6FB;">Settings → Personal Briefing</strong> to point this screen at your Miniflux briefing URL or pick a local HTML / Markdown file.</span>
+              </div>
+            </div>`;
+        } else if (state.briefingFormat === 'html') {
+          sub.textContent = `briefing.tailnet · HTML (JS ${state.allowHtmlJs ? 'ON' : 'OFF'}) · ${state.clock}`;
+          body.innerHTML = `
+            <div class="rounded-2xl p-3.5 space-y-2.5" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold" style="font-size:15px;">Morning Miniflux Digest</span>
+                <span class="rounded-full px-2 py-0.5 font-medium" style="font-size:9px; background:rgba(110,168,255,0.20); color:#bfdbfe;">Claude HTML</span>
+              </div>
+              <p style="font-size:11.5px; color:var(--jl-muted);">Interactive HTML artifact ${state.allowHtmlJs ? 'with tap-to-expand summaries enabled (file/DOM storage stay blocked).' : '(JavaScript disabled in Settings — static view only).'}</p>
+              <button type="button" data-action="toggle-html-detail" class="w-full text-left rounded-xl p-2.5 cursor-pointer" style="background:rgba(255,255,255,0.06); border:1px solid var(--jl-border); color:#F3F6FB; font-size:12px;">
+                <div class="flex justify-between items-center font-medium"><span>1. On-device AI &amp; Android 16 notes</span><span id="htmlExpIcon">${state.allowHtmlJs ? '▾' : '•'}</span></div>
+                <div id="htmlExpText" class="${state.allowHtmlJs ? '' : 'hidden'} mt-1.5" style="font-size:11px; color:var(--jl-muted);">Summary synthesized from 4 Miniflux feeds. Tapping any link routes directly to Brave.</div>
+              </button>
+              <button type="button" data-open-brave="Release analysis" class="w-full text-left rounded-xl p-2.5 cursor-pointer" style="background:rgba(255,255,255,0.06); border:1px solid var(--jl-border); color:var(--jl-work); font-size:11.5px;">
+                Open full source article in Brave ↗
+              </button>
+            </div>`;
+        } else if (state.briefingFormat === 'markdown') {
+          sub.textContent = `digest.md · Native Compose · ${state.clock}`;
+          body.innerHTML = `
+            <div class="space-y-2.5" style="font-size:12.5px; color:var(--jl-muted);">
+              <div class="font-semibold" style="font-size:18px; color:#F3F6FB;">Daily Digest — Mon, Dec 21</div>
+              <div class="font-semibold" style="font-size:14px; color:var(--jl-work);">Product &amp; Engineering</div>
+              <ul class="space-y-2 pl-1">
+                <li><span style="color:#5ED4A8;">•</span> <strong style="color:#F3F6FB;">Edge-safe launchers:</strong> <button type="button" data-open-brave="Edge insets" class="bg-transparent border-0 p-0 cursor-pointer underline" style="color:var(--jl-work); font-size:12.5px;">One UI gesture notes</button> confirm 32 dp avoids panel conflicts.</li>
+                <li><span style="color:#5ED4A8;">•</span> <strong style="color:#F3F6FB;">Self-hosted RSS:</strong> Pull down anywhere on Markdown/JSON briefings to refresh.</li>
+              </ul>
+              <div class="rounded-xl p-3 flex gap-2.5" style="background:var(--jl-card);">
+                <span class="rounded-full shrink-0" style="width:3px; background:#5ED4A8;"></span>
+                <span style="font-size:11.5px;">2 key themes across 14 unread Miniflux entries.</span>
+              </div>
+            </div>`;
+        } else {
+          sub.textContent = `briefing.json · Nested sections · ${state.clock}`;
+          body.innerHTML = `
+            <div class="space-y-2.5">
+              <div>
+                <div class="font-semibold" style="font-size:15px;">Morning Digest</div>
+                <div style="font-size:10px; color:var(--jl-muted);">2026-12-21T07:00:00Z</div>
+              </div>
+              <div class="font-semibold pt-1" style="font-size:12.5px; color:var(--jl-work);">Product &amp; Tech</div>
+              <button type="button" data-open-brave="Local AI update" class="w-full text-left rounded-2xl p-3 cursor-pointer" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+                <div class="flex justify-between gap-2 items-center">
+                  <span class="font-semibold" style="font-size:12.5px; color:#F3F6FB;">On-device AI update</span>
+                  <span style="font-size:10px; color:#5ED4A8;">Ars</span>
+                </div>
+                <div class="mt-1" style="font-size:11px; color:var(--jl-muted);">Faster local summarization on Android flagships.</div>
+              </button>
+              <div class="font-semibold pt-1" style="font-size:12.5px; color:var(--jl-work);">World</div>
+              <button type="button" data-open-brave="Rail integration" class="w-full text-left rounded-2xl p-3 cursor-pointer" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+                <div class="flex justify-between gap-2 items-center">
+                  <span class="font-semibold" style="font-size:12.5px; color:#F3F6FB;">Rail integration</span>
+                  <span style="font-size:10px; color:#5ED4A8;">AP</span>
+                </div>
+                <div class="mt-1" style="font-size:11px; color:var(--jl-muted);">Cross-border digital tickets expand in 2027.</div>
+              </button>
+            </div>`;
+        }
+      }
+
+      function renderSearch() {
+        const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+        document.getElementById('searchClearBtn').classList.toggle('hidden', !q);
+        const all = Object.values(APPS);
+
+        // Suggested excludes Instagram even though launchCounts.instagram === 99!
+        const sugSection = document.getElementById('searchSuggestedSection');
+        sugSection.classList.toggle('hidden', q.length > 0);
+        if (!q) {
+          const suggested = all
+            .filter(a => !a.excluded && (state.launchCounts[a.id] || 0) > 0)
+            .sort((a, b) => (state.launchCounts[b.id] || 0) - (state.launchCounts[a.id] || 0))
+            .slice(0, 5);
+          document.getElementById('searchSuggestedRow').innerHTML = suggested.map(a => `
+            <button type="button" data-search-launch="${a.id}" class="shrink-0 rounded-2xl p-2 flex flex-col items-center gap-1 cursor-pointer border-0" style="width:66px; background:var(--jl-card);">
+              ${iconTileHtml(a.id, 36)}
+              <span class="truncate w-full text-center" style="font-size:9.5px; color:#F3F6FB;">${escapeHtml(a.label)}</span>
+            </button>`).join('');
+        }
+
+        // Empty query hides excluded apps; non-empty query matches EVERYTHING including Instagram with ZERO noisy badge!
+        const list = !q
+          ? all.filter(a => !a.excluded).sort((a, b) => a.label.localeCompare(b.label))
+          : all.filter(a => a.label.toLowerCase().includes(q) || a.pkg.toLowerCase().includes(q))
+              .sort((a, b) => {
+                const pa = a.label.toLowerCase().startsWith(q) ? 0 : 1;
+                const pb = b.label.toLowerCase().startsWith(q) ? 0 : 1;
+                return pa - pb || a.label.localeCompare(b.label);
+              });
+
+        document.getElementById('searchListHeading').textContent = !q ? 'All Apps' : `Results (${list.length})`;
+        const listEl = document.getElementById('searchResultsList');
+        if (q && list.length === 0) {
+          listEl.innerHTML = `<div class="px-2 py-4" style="font-size:12px; color:var(--jl-muted);">No installed apps match "${escapeHtml(q)}"</div>`;
+          return;
+        }
+        listEl.innerHTML = list.map(a => `
+          <button type="button" data-search-launch="${a.id}" class="w-full flex items-center gap-3 px-2 py-1.5 rounded-xl bg-transparent border-0 cursor-pointer text-left hover:opacity-85">
+            ${iconTileHtml(a.id, 38)}
+            <div class="min-w-0 flex-1">
+              <div class="font-medium truncate" style="font-size:13.5px; color:#F3F6FB;">${escapeHtml(a.label)}</div>
+              ${(a.work || a.taggedWork) ? `<div style="font-size:10px; color:var(--jl-work);">${a.work && state.workProfilePaused ? 'Work (paused)' : 'Work'}</div>` : ''}
+            </div>
+          </button>`).join('');
+      }
+
+      function renderSettings() {
+        document.getElementById('settingsBody').innerHTML = `
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Home App</div>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-medium" style="font-size:12.5px;">Jeff Launcher is default</div>
+                <div style="font-size:10.5px; color:var(--jl-muted);">Enables Home snap &amp; one-tap Work pause.</div>
+              </div>
+              <span class="rounded-full px-2.5 py-1" style="font-size:10.5px; border:1px solid var(--jl-border); color:var(--jl-home);">Active</span>
+            </div>
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Work &amp; Home Wallpapers</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="rounded-xl p-2 flex items-end" style="height:68px; background:linear-gradient(180deg,#15253A,#090D15); border:1px solid var(--jl-border); font-size:10px;">Work · Default</div>
+              <div class="rounded-xl p-2 flex items-end" style="height:68px; background:linear-gradient(180deg,#172722,#080C0B); border:1px solid var(--jl-border); font-size:10px;">Home · Default</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Persistent Widgets (Both Pages)</div>
+            <div class="flex gap-2">
+              <button type="button" data-action="toggle-cal-widget" class="flex-1 rounded-xl py-1.5 cursor-pointer" style="background:transparent; border:1px solid var(--jl-border); color:#F3F6FB; font-size:11px;">${state.boundCalendar ? 'Remove Calendar' : 'Add Dæly'}</button>
+              <button type="button" data-action="toggle-wea-widget" class="flex-1 rounded-xl py-1.5 cursor-pointer" style="background:transparent; border:1px solid var(--jl-border); color:#F3F6FB; font-size:11px;">${state.boundWeather ? 'Remove Weather' : 'Add Weather'}</button>
+            </div>
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Personal Briefing (Left Swipe)</div>
+            <label class="flex items-center justify-between gap-2 cursor-pointer" style="font-size:11.5px;">
+              <div>
+                <div>Allow JavaScript in HTML briefings</div>
+                <div style="font-size:10px; color:var(--jl-muted);">File &amp; content access stay disabled.</div>
+              </div>
+              <input id="settingsAllowJs" type="checkbox" ${state.allowHtmlJs ? 'checked' : ''} style="accent-color:#6EA8FF;" />
+            </label>
+          </div>
+
+          <div class="rounded-2xl p-3.5 space-y-2" style="background:var(--jl-card); border:1px solid var(--jl-border);">
+            <div class="font-semibold" style="font-size:12px; color:var(--jl-work);">Samsung S26 Ultra Ergonomics</div>
+            <div style="font-size:11.5px;">Right-edge safe zone: <strong>${state.safeZoneDp} dp</strong></div>
+            <input id="settingsSafeSlider" type="range" min="16" max="56" value="${state.safeZoneDp}" class="w-full" style="accent-color:#6EA8FF;" />
+            <div style="font-size:10px; color:var(--jl-muted);">Keeps Samsung Edge Panel split-screen &amp; S Pen Air Command unaffected.</div>
+          </div>`;
+      }
+
+      function renderEdgePanel() {
+        const edgeApps = ['claude', 'slack_w', 'brave', 'notes'];
+        document.getElementById('edgePanelApps').innerHTML = edgeApps.map(id => `
+          <button type="button" data-split="${id}" class="flex flex-col items-center gap-1 bg-transparent border-0 p-1 cursor-pointer">
+            ${iconTileHtml(id, 38)}
+            <span style="font-size:9px; color:#F3F6FB;">${escapeHtml(APPS[id].label)}</span>
+          </button>`).join('');
+      }
+
+      function renderAll() {
+        const screen = document.getElementById('phoneScreen');
+        screen.dataset.mode = state.mode;
+        document.getElementById('statusClock').textContent = state.clock;
+        document.getElementById('statusWorkBadge').style.display = state.workProfilePaused ? 'none' : 'inline-flex';
+
+        // Exact Layer 1 / 2 / 3 positioning (zero Briefing layout jump!)
+        const track = document.getElementById('pagerTrack');
+        track.style.transform = `translateX(${-state.page * 33.333333}%)`;
+        const briefingProgress = state.page === 0 ? 1 : 0;
+        const topLayer = document.getElementById('topWidgetsLayer');
+        const botLayer = document.getElementById('bottomClusterLayer');
+        const shiftPx = briefingProgress * 358;
+        topLayer.style.transform = `translateX(${shiftPx}px)`;
+        topLayer.style.opacity = briefingProgress === 1 ? '0' : '1';
+        topLayer.style.pointerEvents = briefingProgress === 1 ? 'none' : 'auto';
+        botLayer.style.transform = `translateX(${shiftPx}px)`;
+        botLayer.style.opacity = briefingProgress === 1 ? '0' : '1';
+        botLayer.style.pointerEvents = briefingProgress === 1 ? 'none' : 'auto';
+
+        // Mode-driven page assignment
+        const p1IsWork = state.mode === 'WORK';
+        renderGridPage('page1', p1IsWork ? 'Work Apps' : 'Home Apps', p1IsWork ? state.workItems : state.homeItems, p1IsWork ? 'work' : 'home');
+        renderGridPage('page2', p1IsWork ? 'Home Apps' : 'Work Apps', p1IsWork ? state.homeItems : state.workItems, p1IsWork ? 'home' : 'work');
+
+        renderWidgets();
+        renderDock();
+        renderBriefing();
+
+        // ModeControlBar pill & End-of-Work prompt
+        const isAfterWorkPrompt = state.scenario === 'afterwork' && !state.workProfilePaused && !state.eowDismissed && !state.overrideLabel;
+        document.getElementById('endOfWorkBanner').classList.toggle('hidden', !isAfterWorkPrompt);
+        document.getElementById('modeDot').style.background = state.mode === 'WORK' ? '#6EA8FF' : '#5ED4A8';
+        document.getElementById('modePillLabel').textContent = state.mode === 'WORK' ? 'Work' : 'Home';
+        const showingWork = state.page === 1 ? p1IsWork : (state.page === 2 ? !p1IsWork : p1IsWork);
+        let sub = showingWork ? '· Work page' : '· Home page';
+        if (state.overrideLabel) sub = `· ${state.overrideLabel}`;
+        else if (state.vacationTitle) sub = `· ${state.vacationTitle}`;
+        document.getElementById('modePillSub').textContent = sub;
+        document.getElementById('modeClearBtn').classList.toggle('hidden', !state.overrideLabel);
+
+        // Page dots
+        document.getElementById('pageDots').innerHTML = [0, 1, 2].map(i => `
+          <button type="button" data-goto-page="${i}" class="border-0 p-0 cursor-pointer rounded-full" style="width:${state.page === i ? 16 : 6}px; height:6px; background:${state.page === i ? (state.mode === 'WORK' ? '#6EA8FF' : '#5ED4A8') : 'rgba(255,255,255,0.33)'};" aria-label="Page ${i}"></button>`).join('');
+
+        // Edge safe zone width
+        const safeEl = document.getElementById('edgeSafeZone');
+        safeEl.style.width = `${state.safeZoneDp}px`;
+        safeEl.classList.toggle('is-visible', state.showSafeZone);
+        document.getElementById('safeZoneLabel').textContent = state.safeZoneDp;
+        document.getElementById('splitSafeDpText').textContent = state.safeZoneDp;
+
+        // Outer scenario button styles
+        document.querySelectorAll('.scenario-btn').forEach(btn => {
+          const active = btn.dataset.scenario === state.scenario && !state.overrideLabel;
+          btn.className = 'scenario-btn text-xs font-medium px-2.5 py-2 rounded-lg border transition cursor-pointer text-left ' +
+            (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:opacity-85');
+        });
+        document.querySelectorAll('.bfmt-btn').forEach(btn => {
+          const active = btn.dataset.bfmt === state.briefingFormat;
+          btn.className = 'bfmt-btn text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer ' +
+            (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:opacity-85');
+        });
+
+        renderEdgePanel();
+        if (!document.getElementById('settingsOverlay').classList.contains('hidden')) renderSettings();
+        if (!document.getElementById('searchOverlay').classList.contains('hidden')) renderSearch();
+      }
+
+      function applyScenario(name) {
+        state.scenario = name;
+        state.overrideLabel = null;
+        state.vacationTitle = null;
+        state.eowDismissed = false;
+        state.page = 1;
+        if (name === 'workday') {
+          state.mode = 'WORK'; state.clock = '10:15'; state.workProfilePaused = false;
+          document.getElementById('activeScenarioNote').textContent = 'Mon–Fri 07:30–16:30 → Work in front';
+        } else if (name === 'afterwork') {
+          state.mode = 'HOME'; state.clock = '16:35'; state.workProfilePaused = false;
+          document.getElementById('activeScenarioNote').textContent = 'After 16:30 → Home + one-tap pause prompt';
+        } else if (name === 'weekend') {
+          state.mode = 'HOME'; state.clock = '11:00'; state.workProfilePaused = true;
+          document.getElementById('activeScenarioNote').textContent = 'Weekend → Home in front';
+        } else if (name === 'vacation') {
+          state.mode = 'HOME'; state.clock = '09:30'; state.vacationTitle = 'Family Vacation'; state.workProfilePaused = false;
+          document.getElementById('activeScenarioNote').textContent = 'Vacation detected → stays in Home mode';
+        }
+        renderAll();
+        log(`Scenario: ${name} (${state.clock})`);
+      }
+
+      function openOverrideDialog() {
+        const target = state.mode === 'WORK' ? 'Home' : 'Work';
+        document.getElementById('overrideTitle').textContent = `Switch to ${target} mode`;
+        const presets = ['+1 hour', '+2 hours', 'End of today (23:59)', 'Next workday (07:30)', 'Next Monday (07:30)'];
+        document.getElementById('overridePresets').innerHTML = presets.map(p =>
+          `<button type="button" data-override-preset="${escapeHtml(p)}" class="w-full rounded-xl py-2 border-0 cursor-pointer font-medium" style="background:var(--jl-card); color:#F3F6FB; font-size:12px;">Until ${escapeHtml(p)}</button>`
+        ).join('');
+        document.getElementById('overrideWpBtn').textContent = state.workProfilePaused ? 'Resume Work Profile' : 'Pause Work Profile Now';
+        document.getElementById('overrideResumeBtn').classList.toggle('hidden', !state.overrideLabel);
+        document.getElementById('overrideDialog').classList.remove('hidden');
+      }
+
+      function openShortcutEditor() {
+        document.getElementById('shortcutDialogTitle').textContent = `Configure ${state.shortcut.label} Shortcut`;
+        document.getElementById('scLabelInput').value = state.shortcut.label;
+        document.getElementById('scUrlInput').value = state.shortcut.url;
+        document.getElementById('shortcutDialog').classList.remove('hidden');
+      }
+
+      function openSlotMenu(pageKey, idx, itemKey) {
+        if (pageKey === 'dock') return;
+        const arr = pageKey === 'work' ? state.workItems : state.homeItems;
+        const isSc = itemKey === 'sc:antigravity';
+        const title = isSc ? state.shortcut.label : (APPS[itemKey]?.label || 'App');
+        state.activeSlotContext = { pageKey, idx, itemKey };
+        document.getElementById('slotActionTitle').textContent = title;
+        const btns = [];
+        if (idx > 0) btns.push(`<button type="button" data-slot-op="left" class="bg-transparent border-0 cursor-pointer py-1.5 text-left w-full" style="color:var(--jl-work); font-size:12.5px;">Move earlier in grid</button>`);
+        if (idx < arr.length - 1) btns.push(`<button type="button" data-slot-op="right" class="bg-transparent border-0 cursor-pointer py-1.5 text-left w-full" style="color:var(--jl-work); font-size:12.5px;">Move later in grid</button>`);
+        if (isSc) btns.push(`<button type="button" data-slot-op="edit-sc" class="bg-transparent border-0 cursor-pointer py-1.5 text-left w-full" style="color:var(--jl-work); font-size:12.5px;">Edit shortcut URL</button>`);
+        btns.push(`<button type="button" data-slot-op="remove" class="bg-transparent border-0 cursor-pointer py-1.5 text-left w-full" style="color:var(--jl-danger); font-size:12.5px;">Remove from page</button>`);
+        document.getElementById('slotActionButtons').innerHTML = btns.join('');
+        document.getElementById('slotActionDialog').classList.remove('hidden');
+      }
+
+      // Click delegation
+      document.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-action], [data-scenario], [data-bfmt], [data-goto-page], [data-launch-key], [data-search-launch], [data-override-preset], [data-split], [data-open-brave], [data-slot-op]');
+        if (!t) return;
+
+        if (t.dataset.scenario) { applyScenario(t.dataset.scenario); return; }
+        if (t.dataset.bfmt) {
+          state.briefingFormat = t.dataset.bfmt;
+          state.page = 0;
+          renderAll();
+          log(`Briefing preview format → ${t.dataset.bfmt}`);
+          return;
+        }
+        if (t.dataset.gotoPage !== undefined) {
+          state.page = Number(t.dataset.gotoPage);
+          renderAll();
+          return;
+        }
+        if (t.dataset.overridePreset) {
+          state.mode = state.mode === 'WORK' ? 'HOME' : 'WORK';
+          state.overrideLabel = `until ${t.dataset.overridePreset.replace(/\s*\(.*\)/, '')}`;
+          state.page = 1;
+          document.getElementById('overrideDialog').classList.add('hidden');
+          renderAll();
+          toast(`${state.mode === 'WORK' ? 'Work' : 'Home'} mode override active`);
+          return;
+        }
+        if (t.dataset.launchKey) {
+          const k = t.dataset.launchKey;
+          if (k === 'sc:antigravity') {
+            if (!state.shortcut.url.trim()) openShortcutEditor();
+            else toast(`Opening ${state.shortcut.label} (${state.shortcut.url}) in Brave`);
+          } else {
+            const app = APPS[k];
+            if (app) toast(`Opening ${app.label}${app.work ? ' (Work Profile)' : ''}`);
+          }
+          return;
+        }
+        if (t.dataset.searchLaunch) {
+          const app = APPS[t.dataset.searchLaunch];
+          document.getElementById('searchOverlay').classList.add('hidden');
+          if (app) toast(`Launching ${app.label}${app.work ? ' (Work Profile)' : ''}`);
+          return;
+        }
+        if (t.dataset.split) {
+          const app = APPS[t.dataset.split];
+          document.getElementById('edgePanelOverlay').classList.add('hidden');
+          document.getElementById('splitTopTitle').textContent = state.mode === 'WORK' ? 'Outlook' : 'Home Assistant';
+          document.getElementById('splitBottomTitle').textContent = app.label;
+          document.getElementById('splitBottomIcon').innerHTML = iconTileHtml(app.id, 30);
+          document.getElementById('splitScreenOverlay').classList.remove('hidden');
+          log(`Samsung Split View: ${app.label} pulled from right bezel`);
+          return;
+        }
+        if (t.dataset.openBrave) {
+          toast(`Opening "${t.dataset.openBrave}" in Brave`);
+          return;
+        }
+        if (t.dataset.slotOp && state.activeSlotContext) {
+          const { pageKey, idx, itemKey } = state.activeSlotContext;
+          const arr = pageKey === 'work' ? state.workItems : state.homeItems;
+          if (t.dataset.slotOp === 'left' && idx > 0) {
+            [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+          } else if (t.dataset.slotOp === 'right' && idx < arr.length - 1) {
+            [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+          } else if (t.dataset.slotOp === 'edit-sc') {
+            document.getElementById('slotActionDialog').classList.add('hidden');
+            openShortcutEditor();
+            return;
+          } else if (t.dataset.slotOp === 'remove') {
+            arr.splice(idx, 1);
+            toast('Removed from page');
+          }
+          document.getElementById('slotActionDialog').classList.add('hidden');
+          renderAll();
+          return;
+        }
+
+        switch (t.dataset.action) {
+          case 'go-briefing': state.page = 0; renderAll(); log('Swiped left to Personal Briefing (-1)'); break;
+          case 'go-page1': state.page = 1; renderAll(); log('Viewing Page 1 (Front)'); break;
+          case 'go-page2': state.page = 2; renderAll(); log('Viewing Page 2 (Other mode)'); break;
+          case 'open-search':
+            document.getElementById('searchOverlay').classList.remove('hidden');
+            renderSearch();
+            setTimeout(() => document.getElementById('searchInput').focus(), 40);
+            log('Opened Search with keyboard focused');
+            break;
+          case 'close-search':
+            document.getElementById('searchOverlay').classList.add('hidden');
+            break;
+          case 'open-settings':
+            document.getElementById('settingsOverlay').classList.remove('hidden');
+            renderSettings();
+            log('Opened Launcher Settings');
+            break;
+          case 'close-settings':
+            document.getElementById('settingsOverlay').classList.add('hidden');
+            break;
+          case 'open-override':
+            openOverrideDialog();
+            break;
+          case 'close-override':
+            document.getElementById('overrideDialog').classList.add('hidden');
+            break;
+          case 'clear-override':
+            e.stopPropagation();
+            state.overrideLabel = null;
+            document.getElementById('overrideDialog').classList.add('hidden');
+            applyScenario(state.scenario);
+            toast('Returned to automatic schedule');
+            break;
+          case 'apply-custom-override': {
+            const val = document.getElementById('customOverrideDt').value;
+            if (!val) { toast('Pick a future date and time'); return; }
+            const dt = new Date(val);
+            if (isNaN(dt.getTime()) || dt.getTime() <= Date.now()) { toast('Pick a future date and time'); return; }
+            state.mode = state.mode === 'WORK' ? 'HOME' : 'WORK';
+            state.overrideLabel = `until ${dt.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+            document.getElementById('overrideDialog').classList.add('hidden');
+            renderAll();
+            toast(`Custom override set (${state.overrideLabel})`);
+            break;
+          }
+          case 'pause-work-profile':
+            state.workProfilePaused = true;
+            renderAll();
+            toast('Work profile pause requested');
+            break;
+          case 'toggle-wp-from-dialog':
+            state.workProfilePaused = !state.workProfilePaused;
+            document.getElementById('overrideDialog').classList.add('hidden');
+            renderAll();
+            toast(state.workProfilePaused ? 'Work profile paused' : 'Work profile resumed');
+            break;
+          case 'dismiss-eow':
+            state.eowDismissed = true;
+            renderAll();
+            log('Dismissed end-of-work prompt for today');
+            break;
+          case 'refresh-briefing':
+            state.briefingStale = false;
+            document.getElementById('chkStaleBanner').checked = false;
+            renderBriefing();
+            toast('Briefing refreshed');
+            break;
+          case 'toggle-html-detail': {
+            if (!state.allowHtmlJs) { toast('Enable JavaScript in Settings for interactive HTML'); return; }
+            const txt = document.getElementById('htmlExpText');
+            const ico = document.getElementById('htmlExpIcon');
+            if (txt) {
+              const hidden = txt.classList.toggle('hidden');
+              if (ico) ico.textContent = hidden ? '▸' : '▾';
+            }
+            break;
+          }
+          case 'open-edge':
+            document.getElementById('edgePanelOverlay').classList.remove('hidden');
+            log('Samsung Edge Panel opened');
+            break;
+          case 'close-edge':
+            document.getElementById('edgePanelOverlay').classList.add('hidden');
+            break;
+          case 'exit-split':
+            document.getElementById('splitScreenOverlay').classList.add('hidden');
+            log('Exited Samsung Split View');
+            break;
+          case 'close-shortcut-dialog':
+            document.getElementById('shortcutDialog').classList.add('hidden');
+            break;
+          case 'save-shortcut':
+            state.shortcut.label = (document.getElementById('scLabelInput').value || 'Antigravity').trim();
+            state.shortcut.url = (document.getElementById('scUrlInput').value || '').trim();
+            document.getElementById('shortcutDialog').classList.add('hidden');
+            renderAll();
+            toast(`Saved ${state.shortcut.label}`);
+            break;
+          case 'close-slot-dialog':
+            document.getElementById('slotActionDialog').classList.add('hidden');
+            break;
+          case 'bind-cal': state.boundCalendar = true; document.getElementById('chkBoundWidgets').checked = true; renderAll(); toast('Bound Dæly Calendar widget'); break;
+          case 'bind-weather': state.boundWeather = true; document.getElementById('chkBoundWidgets').checked = true; renderAll(); toast('Bound Weather widget'); break;
+          case 'toggle-cal-widget': state.boundCalendar = !state.boundCalendar; document.getElementById('chkBoundWidgets').checked = state.boundCalendar || state.boundWeather; renderAll(); break;
+          case 'toggle-wea-widget': state.boundWeather = !state.boundWeather; document.getElementById('chkBoundWidgets').checked = state.boundCalendar || state.boundWeather; renderAll(); break;
+        }
+      });
+
+      // Right-click / contextmenu opens long-press slot menu
+      document.addEventListener('contextmenu', (e) => {
+        const tile = e.target.closest('[data-launch-key]');
+        if (!tile) return;
+        e.preventDefault();
+        openSlotMenu(tile.dataset.slotPage, Number(tile.dataset.slotIdx), tile.dataset.launchKey);
+      });
+
+      // Inputs & checkboxes
+      document.getElementById('searchInput').addEventListener('input', renderSearch);
+      document.getElementById('searchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const first = document.querySelector('#searchResultsList [data-search-launch]');
+          if (first) first.click();
+        }
+      });
+      document.getElementById('searchClearBtn').addEventListener('click', () => {
+        document.getElementById('searchInput').value = '';
+        renderSearch();
+        document.getElementById('searchInput').focus();
+      });
+      document.getElementById('chkStaleBanner').addEventListener('change', (e) => {
+        state.briefingStale = e.target.checked;
+        if (state.briefingStale) state.page = 0;
+        renderAll();
+      });
+      document.getElementById('chkSafeZone').addEventListener('change', (e) => {
+        state.showSafeZone = e.target.checked;
+        renderAll();
+      });
+      document.getElementById('chkBoundWidgets').addEventListener('change', (e) => {
+        state.boundCalendar = e.target.checked;
+        state.boundWeather = e.target.checked;
+        renderAll();
+      });
+      document.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'settingsSafeSlider') {
+          state.safeZoneDp = Number(e.target.value);
+          renderAll();
+        }
+      });
+      document.addEventListener('change', (e) => {
+        if (e.target && e.target.id === 'settingsAllowJs') {
+          state.allowHtmlJs = e.target.checked;
+          renderBriefing();
+        }
+      });
+
+      // Edge handle click
+      document.getElementById('edgeHandleBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.getElementById('edgePanelOverlay').classList.remove('hidden');
+        log('Samsung Edge Panel opened from right bezel');
+      });
+
+      // Pager swipe + upward swipe for Search + right-edge safe zone exclusion
+      const viewport = document.getElementById('pagerViewport');
+      const track = document.getElementById('pagerTrack');
+      const topL = document.getElementById('topWidgetsLayer');
+      const botL = document.getElementById('bottomClusterLayer');
+      let startX = null, startY = null, edgeDrag = false, horiz = false;
+
+      viewport.addEventListener('pointerdown', (e) => {
+        if (!document.getElementById('searchOverlay').classList.contains('hidden') ||
+            !document.getElementById('settingsOverlay').classList.contains('hidden') ||
+            !document.getElementById('overrideDialog').classList.contains('hidden') ||
+            !document.getElementById('edgePanelOverlay').classList.contains('hidden') ||
+            !document.getElementById('splitScreenOverlay').classList.contains('hidden')) return;
+        const rect = viewport.getBoundingClientRect();
+        edgeDrag = (rect.right - e.clientX) <= state.safeZoneDp;
+        startX = e.clientX;
+        startY = e.clientY;
+        horiz = false;
+      });
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (startX === null) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (edgeDrag) {
+          if (dx < -20 && Math.abs(dx) > Math.abs(dy)) {
+            startX = null;
+            edgeDrag = false;
+            document.getElementById('edgePanelOverlay').classList.remove('hidden');
+            log(`${state.safeZoneDp} dp right bezel routed to Samsung Edge Panel`);
+          }
+          return;
+        }
+        if (!horiz && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          horiz = true;
+          track.classList.add('is-dragging');
+          topL.classList.add('is-dragging');
+          botL.classList.add('is-dragging');
+        }
+        if (horiz) {
+          const w = viewport.clientWidth || 358;
+          const pct = Math.max(-66.6666, Math.min(0, (-state.page * 33.333333) + (dx / w) * 33.333333));
+          track.style.transform = `translateX(${pct}%)`;
+          const prog = Math.max(0, Math.min(1, 1 + (pct / 33.333333)));
+          topL.style.transform = `translateX(${prog * w}px)`;
+          topL.style.opacity = String(Math.max(0, 1 - prog * 1.1));
+          botL.style.transform = `translateX(${prog * w}px)`;
+          botL.style.opacity = String(Math.max(0, 1 - prog * 1.1));
+        }
+      });
+
+      function endPointer(e) {
+        if (startX === null) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        track.classList.remove('is-dragging');
+        topL.classList.remove('is-dragging');
+        botL.classList.remove('is-dragging');
+        if (horiz) {
+          if (dx > 50 && state.page > 0) state.page -= 1;
+          else if (dx < -50 && state.page < 2) state.page += 1;
+          renderAll();
+        } else if (!edgeDrag && state.page !== 0 && dy < -56 && Math.abs(dy) > Math.abs(dx) * 1.3) {
+          document.getElementById('searchOverlay').classList.remove('hidden');
+          renderSearch();
+          setTimeout(() => document.getElementById('searchInput').focus(), 40);
+          log('Swiped up → Search opened');
+        }
+        startX = null; startY = null; edgeDrag = false; horiz = false;
+      }
+      viewport.addEventListener('pointerup', endPointer);
+      viewport.addEventListener('pointercancel', endPointer);
+
+      // Default datetime-local value to tomorrow 07:30
+      const tmr = new Date(Date.now() + 86400000);
+      tmr.setHours(7, 30, 0, 0);
+      document.getElementById('customOverrideDt').value = new Date(tmr.getTime() - tmr.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+      // Initial render
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
