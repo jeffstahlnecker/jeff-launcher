@@ -5,14 +5,14 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.jeffstahlnecker.launcher.domain.agent.AgentIslandEngine
 import dev.jeffstahlnecker.launcher.domain.model.AgentPromptKind
-import dev.jeffstahlnecker.launcher.domain.model.AgentProvider
 import dev.jeffstahlnecker.launcher.domain.model.AgentSession
 import dev.jeffstahlnecker.launcher.domain.model.AgentSessionStatus
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 
 /**
- * Strictly read-only NotificationListenerService mirroring Antigravity Mobile and Claude Android
- * notifications into the unified Agent Island. Never cancels, snoozes, or mutes notifications.
+ * Strictly read-only NotificationListenerService mirroring Claude Android and Antigravity Web
+ * (Brave/Chrome/Samsung Internet/WebAPK) or Antigravity Mobile notifications into Agent Island.
+ * Never cancels, snoozes, or mutes notifications.
  */
 class AgentNotificationListenerService : NotificationListenerService() {
 
@@ -34,13 +34,12 @@ class AgentNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        if (sbn != null && SUPPORTED_PACKAGES.containsKey(sbn.packageName)) {
+        if (sbn != null) {
             AgentNotificationMirror.remove(sbn.key)
         }
     }
 
     private fun processPosted(sbn: StatusBarNotification) {
-        val provider = SUPPORTED_PACKAGES[sbn.packageName] ?: return
         val notification = sbn.notification ?: return
 
         // Ignore grouped summary headers so only real session updates appear.
@@ -54,6 +53,9 @@ class AgentNotificationListenerService : NotificationListenerService() {
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
 
         if (title.isBlank() && body.isBlank()) return
+
+        val match = AgentIslandEngine.classifyNotification(sbn.packageName, title, subText) ?: return
+        val provider = match.provider
 
         val actions = notification.actions.orEmpty()
         val approveAction = actions.firstOrNull { act ->
@@ -106,7 +108,7 @@ class AgentNotificationListenerService : NotificationListenerService() {
             provider = provider,
             repo = repoLabel,
             tag = AppCategory.HOME,
-            source = "${provider.shortLabel} Mobile",
+            source = match.sourceLabel,
             model = "",
             updatedAtEpochMillis = sbn.postTime,
             status = status,
@@ -135,13 +137,6 @@ class AgentNotificationListenerService : NotificationListenerService() {
                 denyAction = denyAction,
                 replyAction = replyAction
             )
-        )
-    }
-
-    companion object {
-        private val SUPPORTED_PACKAGES = mapOf(
-            AgentProvider.ANTIGRAVITY.defaultPackageName to AgentProvider.ANTIGRAVITY,
-            AgentProvider.CLAUDE.defaultPackageName to AgentProvider.CLAUDE
         )
     }
 }

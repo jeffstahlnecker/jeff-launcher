@@ -29,9 +29,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -326,6 +326,7 @@ fun AgentIslandSheet(
     selectedSessionId: String?,
     placement: AgentIslandPlacement,
     relayError: String?,
+    installedPackages: Set<String> = emptySet(),
     onSelectSession: (String) -> Unit,
     onRetryRelay: () -> Unit,
     onApprove: (AgentSession) -> Unit,
@@ -1003,13 +1004,13 @@ fun AgentIslandSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Open in ${active.provider.displayName}",
+                        text = AgentIslandEngine.openButtonLabel(active, installedPackages),
                         color = openFg,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Icon(
-                        imageVector = Icons.Outlined.OpenInNew,
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
                         contentDescription = null,
                         tint = openFg,
                         modifier = Modifier.size(14.dp)

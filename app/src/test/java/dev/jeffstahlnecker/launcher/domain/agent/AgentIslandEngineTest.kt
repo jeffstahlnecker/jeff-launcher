@@ -206,4 +206,138 @@ class AgentIslandEngineTest {
         assertEquals(true, steps[1].done)
         assertEquals("Sideload APK on S26 Ultra", steps[2].text)
     }
+
+    @Test
+    fun resolveOpenTargetUsesWebFirstPrecedenceForAntigravityAndNativeForClaude() {
+        val agyBase = AgentSession(
+            id = "antigravity:1",
+            provider = AgentProvider.ANTIGRAVITY,
+            repo = "jeff-launcher"
+        )
+        // Without Play Store app: deepLinkUrl > antigravityWebUrl > antigravityShortcutUrl > defaultWebUrl
+        assertEquals(
+            AgentOpenTarget.WebUrl("https://deep.example/conv/1"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = agyBase.copy(deepLinkUrl = "https://deep.example/conv/1"),
+                installedPackages = emptySet(),
+                antigravityWebUrl = "https://agy.tailnet.ts.net",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+        assertEquals(
+            AgentOpenTarget.WebUrl("https://agy.tailnet.ts.net"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = agyBase,
+                installedPackages = emptySet(),
+                antigravityWebUrl = "https://agy.tailnet.ts.net",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+        assertEquals(
+            AgentOpenTarget.WebUrl("https://shortcut.local"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = agyBase,
+                installedPackages = emptySet(),
+                antigravityWebUrl = "",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+        assertEquals(
+            AgentOpenTarget.WebUrl("https://antigravity.google"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = agyBase,
+                installedPackages = emptySet(),
+                antigravityWebUrl = "",
+                antigravityShortcutUrl = null
+            )
+        )
+        // If native Antigravity is ever installed/sideloaded
+        assertEquals(
+            AgentOpenTarget.InstalledApp("com.google.android.apps.antigravity"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = agyBase,
+                installedPackages = setOf("com.google.android.apps.antigravity"),
+                antigravityWebUrl = "https://agy.tailnet.ts.net",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+
+        val claudeSession = AgentSession(
+            id = "claude:1",
+            provider = AgentProvider.CLAUDE,
+            repo = "dnd-cockpit"
+        )
+        assertEquals(
+            AgentOpenTarget.InstalledApp("com.anthropic.claude"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = claudeSession,
+                installedPackages = setOf("com.anthropic.claude"),
+                antigravityWebUrl = "https://agy.tailnet.ts.net",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+        // Never falls back to the Antigravity shortcut for Claude
+        assertEquals(
+            AgentOpenTarget.WebUrl("https://claude.ai"),
+            AgentIslandEngine.resolveOpenTarget(
+                session = claudeSession,
+                installedPackages = emptySet(),
+                antigravityWebUrl = "https://agy.tailnet.ts.net",
+                antigravityShortcutUrl = "https://shortcut.local"
+            )
+        )
+    }
+
+    @Test
+    fun openButtonLabelReflectsInstalledStateAndDeepLink() {
+        val agy = AgentSession(id = "a1", provider = AgentProvider.ANTIGRAVITY, repo = "jeff-launcher")
+        val claude = AgentSession(id = "c1", provider = AgentProvider.CLAUDE, repo = "dnd-cockpit")
+
+        assertEquals("Open Antigravity Web", AgentIslandEngine.openButtonLabel(agy, emptySet()))
+        assertEquals(
+            "Open in Antigravity",
+            AgentIslandEngine.openButtonLabel(agy, setOf("com.google.android.apps.antigravity"))
+        )
+        assertEquals(
+            "Open Antigravity Web",
+            AgentIslandEngine.openButtonLabel(
+                agy.copy(deepLinkUrl = "https://antigravity.google"),
+                setOf("com.google.android.apps.antigravity")
+            )
+        )
+        assertEquals(
+            "Open in Claude",
+            AgentIslandEngine.openButtonLabel(claude, setOf("com.anthropic.claude"))
+        )
+        assertEquals("Open Claude Web", AgentIslandEngine.openButtonLabel(claude, emptySet()))
+    }
+
+    @Test
+    fun classifyNotificationMatchesClaudeAppAndScopedAntigravityWebNotificationsOnly() {
+        assertEquals(
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Mobile"),
+            AgentIslandEngine.classifyNotification("com.anthropic.claude", "Build finished", "")
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Mobile"),
+            AgentIslandEngine.classifyNotification("com.google.android.apps.antigravity", "Needs approval", "")
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web"),
+            AgentIslandEngine.classifyNotification("com.brave.browser", "Run ready", "antigravity.google")
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web"),
+            AgentIslandEngine.classifyNotification("org.chromium.webapk.a1234", "Antigravity finished", "")
+        )
+        // Unrelated browser notifications must never leak into Agent Island
+        assertEquals(
+            null,
+            AgentIslandEngine.classifyNotification("com.brave.browser", "Breaking news", "example.com")
+        )
+        assertEquals(
+            null,
+            AgentIslandEngine.classifyNotification("com.android.chrome", "Download complete", "github.com")
+        )
+    }
 }

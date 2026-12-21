@@ -1183,8 +1183,8 @@
       }
 
       const PROVIDER_META = {
-        antigravity: { short: 'AGY', name: 'Antigravity', color: '#6EA8FF', bg: 'rgba(110,168,255,0.20)', border: 'rgba(110,168,255,0.42)', text: '#BFDBFE' },
-        claude:      { short: 'Claude', name: 'Claude', color: '#D97757', bg: 'rgba(217,119,87,0.20)', border: 'rgba(217,119,87,0.44)', text: '#FED7AA' }
+        antigravity: { short: 'AGY', name: 'Antigravity', openLabel: 'Open Antigravity Web', color: '#6EA8FF', bg: 'rgba(110,168,255,0.20)', border: 'rgba(110,168,255,0.42)', text: '#BFDBFE' },
+        claude:      { short: 'Claude', name: 'Claude', openLabel: 'Open in Claude', color: '#D97757', bg: 'rgba(217,119,87,0.20)', border: 'rgba(217,119,87,0.44)', text: '#FED7AA' }
       };
 
       function providerBadgeHtml(provider) {
@@ -1422,7 +1422,7 @@
         `;
 
         document.getElementById('islandSheetFooter').innerHTML = `
-          <button type="button" data-island-open-app="${escapeHtml(active.id)}" class="rounded-xl px-3 py-1.5 border-0 cursor-pointer font-semibold" style="background:${pm.bg}; color:${pm.text}; border:1px solid ${pm.border}; font-size:11px;">Open in ${pm.name} ↗</button>
+          <button type="button" data-island-open-app="${escapeHtml(active.id)}" class="rounded-xl px-3 py-1.5 border-0 cursor-pointer font-semibold" style="background:${pm.bg}; color:${pm.text}; border:1px solid ${pm.border}; font-size:11px;">${pm.openLabel} ↗</button>
           <button type="button" data-island-dismiss="${escapeHtml(active.id)}" class="bg-transparent border-0 cursor-pointer font-medium px-2 py-1" style="color:var(--jl-muted); font-size:11px;" title="Clears from Island only">Dismiss</button>`;
       }
 
@@ -1517,8 +1517,8 @@
               <input id="settingsIslandNowBar" type="checkbox" ${state.islandNowBarEnabled ? 'checked' : ''} style="accent-color:#6EA8FF;" />
             </label>
             <div class="pt-1 space-y-1" style="border-top:1px solid rgba(255,255,255,0.08); font-size:10px; color:var(--jl-muted);">
-              <div class="flex justify-between"><span>AGY + Claude Mirror (read-only)</span><span style="color:var(--jl-home);">${state.islandNotifAccess ? 'Granted' : 'Off'}</span></div>
-              <div class="flex justify-between"><span>Unified Hook Relay (SecretStore AES/GCM)</span><span style="color:${state.islandOffline ? 'var(--jl-warn-text)' : 'var(--jl-home)'};">${state.islandOffline ? 'Offline' : 'Connected'}</span></div>
+              <div class="flex justify-between"><span>Unified Hook Relay (Primary · SecretStore)</span><span style="color:${state.islandOffline ? 'var(--jl-warn-text)' : 'var(--jl-home)'};">${state.islandOffline ? 'Offline' : 'Connected'}</span></div>
+              <div class="flex justify-between"><span>Claude + AGY Web Mirror (read-only)</span><span style="color:var(--jl-home);">${state.islandNotifAccess ? 'Granted' : 'Off'}</span></div>
             </div>
           </div>
 
@@ -1774,11 +1774,12 @@
             s.stepCurrent = 4;
             s.stepTotal = 5;
             s.updated = 'Just now';
-            s.summary = `Sent "${ans}" back to Antigravity. Agent is continuing the task.`;
-            state.islandPreset = 'running';
-            renderAll();
-            toast(`Replied "${ans}"`);
-            log(`Replied to ${s.repo} with "${ans}"`);
+              const pm = PROVIDER_META[s.provider] || PROVIDER_META.antigravity;
+              s.summary = `Sent "${ans}" back to ${pm.name}. Agent is continuing the task.`;
+              state.islandPreset = 'running';
+              renderAll();
+              toast(`Replied "${ans}"`);
+              log(`Replied to ${s.repo} with "${ans}"`);
           }
           return;
         }
@@ -1808,8 +1809,8 @@
             s.updated = 'Just now';
             s.summary = `Queued next step: "${stepText}"`;
             renderAll();
-            toast(`Queued: ${stepText}`);
-            log(`Ran next step on ${s.repo}`);
+            toast(`Copied & queued: ${stepText}`);
+            log(`Copied & ran next step on ${s.repo}`);
           }
           return;
         }
@@ -1832,10 +1833,15 @@
         }
         if (t.dataset.islandOpenApp) {
           const s = state.islandSessions.find(x => x.id === t.dataset.islandOpenApp);
-          const pname = s ? (PROVIDER_META[s.provider]?.name || 'Antigravity') : 'Antigravity';
           document.getElementById('agentIslandOverlay').classList.add('hidden');
-          toast(`Opening ${s ? s.repo : 'session'} in ${pname}`);
-          log(`Deep-linked to ${s ? s.repo : 'session'} (${s ? s.source : pname})`);
+          if (!s || s.provider === 'antigravity') {
+            const webUrl = state.shortcut.url || 'https://antigravity.google';
+            toast(`Opening ${s ? s.repo : 'session'} in Antigravity Web (Brave)`);
+            log(`Opened Antigravity Web in Brave → ${webUrl}`);
+          } else {
+            toast(`Opening ${s.repo} in Claude`);
+            log(`Deep-linked to ${s.repo} (${s.source})`);
+          }
           return;
         }
         if (t.dataset.islandDismiss) {
@@ -2055,7 +2061,7 @@
             state.islandOffline = false;
             document.getElementById('chkIslandOffline').checked = false;
             renderAll();
-            toast('Restored 3 Antigravity sessions');
+            toast('Restored 3 AGY + Claude sessions');
             log('Reset Agent Island sample sessions');
             break;
           case 'retry-island-relay':
@@ -2071,6 +2077,7 @@
             if (!val) { toast('Type a reply or tap a choice'); return; }
             const s = state.islandSessions.find(x => x.id === state.islandActiveId);
             if (s) {
+              const pm = PROVIDER_META[s.provider] || PROVIDER_META.antigravity;
               s.status = 'running';
               s.kind = 'running';
               s.shortLabel = 'Resuming…';
@@ -2078,10 +2085,10 @@
               s.stepCurrent = 4;
               s.stepTotal = 5;
               s.updated = 'Just now';
-              s.summary = `Sent "${val}" back to Antigravity. Agent is continuing the task.`;
+              s.summary = `Sent "${val}" back to ${pm.name}. Agent is continuing the task.`;
               state.islandPreset = 'running';
               renderAll();
-              toast('Reply sent to Antigravity');
+              toast(`Reply sent to ${pm.name}`);
               log(`Quick-replied to ${s.repo}`);
             }
             break;

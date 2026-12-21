@@ -103,6 +103,7 @@ fun SettingsScreen(
     var islandMatchMode by remember(prefs.agentIslandConfig.matchActiveMode) { mutableStateOf(prefs.agentIslandConfig.matchActiveMode) }
     var islandNotifMirror by remember(prefs.agentIslandConfig.notificationMirrorEnabled) { mutableStateOf(prefs.agentIslandConfig.notificationMirrorEnabled) }
     var islandRelayUrl by remember(prefs.agentIslandConfig.relayUrl) { mutableStateOf(prefs.agentIslandConfig.relayUrl) }
+    var islandAgyWebUrl by remember(prefs.agentIslandConfig.antigravityWebUrl) { mutableStateOf(prefs.agentIslandConfig.antigravityWebUrl) }
     var islandUseBearer by remember(prefs.agentIslandConfig.useRelayBearerAuth) { mutableStateOf(prefs.agentIslandConfig.useRelayBearerAuth) }
     var islandSecretDraft by remember { mutableStateOf("") }
 
@@ -637,53 +638,29 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = LauncherColors.GlassBorder)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mirror Antigravity & Claude notifications",
-                            color = LauncherColors.TextPrimary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            text = if (uiState.hasNotificationAccess) {
-                                "Notification access granted (read-only)."
-                            } else {
-                                "Enable Notification Access (read-only — never mutes or dismisses)."
-                            },
-                            color = LauncherColors.TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = islandNotifMirror,
-                        onCheckedChange = { islandNotifMirror = it }
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenNotificationSettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (uiState.hasNotificationAccess) "Manage Notification Access"
-                        else "Enable Notification Access"
-                    )
-                }
-
-                HorizontalDivider(color = LauncherColors.GlassBorder)
-
                 Text(
-                    text = "Unified Hook Relay (optional — tools/agent-island/)",
+                    text = "Hook Relay (Primary — Antigravity + Claude Code)",
+                    color = LauncherColors.TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "No Antigravity Play Store app required. Receives live status, approvals, and Next Steps from ~/.gemini/config/hooks.json & ~/.claude/settings.json via tools/agent-island/.",
                     color = LauncherColors.TextSecondary,
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = islandRelayUrl,
                     onValueChange = { islandRelayUrl = it },
                     label = { Text("Relay URL (e.g. https://island.tailnet.ts.net)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = islandAgyWebUrl,
+                    onValueChange = { islandAgyWebUrl = it },
+                    label = { Text("Antigravity Web URL (opens in Brave)") },
+                    placeholder = { Text("https://antigravity.google or Tailscale URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -736,7 +713,8 @@ fun SettingsScreen(
                                 matchActiveMode = islandMatchMode,
                                 notificationMirrorEnabled = islandNotifMirror,
                                 relayUrl = islandRelayUrl.trim(),
-                                useRelayBearerAuth = islandUseBearer
+                                useRelayBearerAuth = islandUseBearer,
+                                antigravityWebUrl = islandAgyWebUrl.trim()
                             ),
                             newSecret = islandSecretDraft.ifEmpty { null },
                             clearSecret = !islandUseBearer
@@ -754,7 +732,8 @@ fun SettingsScreen(
                                     matchActiveMode = islandMatchMode,
                                     notificationMirrorEnabled = islandNotifMirror,
                                     relayUrl = islandRelayUrl.trim(),
-                                    useRelayBearerAuth = islandUseBearer
+                                    useRelayBearerAuth = islandUseBearer,
+                                    antigravityWebUrl = islandAgyWebUrl.trim()
                                 ),
                                 newSecret = null,
                                 clearSecret = true
@@ -763,6 +742,44 @@ fun SettingsScreen(
                             Text("Clear Token")
                         }
                     }
+                }
+
+                HorizontalDivider(color = LauncherColors.GlassBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mirror Claude app & Antigravity Web notifications",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = if (uiState.hasNotificationAccess) {
+                                "Notification access granted (read-only)."
+                            } else {
+                                "Read-only. Mirrors Claude Android and Brave/Chrome Antigravity web notifications — never mutes or dismisses."
+                            },
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = islandNotifMirror,
+                        onCheckedChange = { islandNotifMirror = it }
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenNotificationSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (uiState.hasNotificationAccess) "Manage Notification Access"
+                        else "Enable Notification Access"
+                    )
                 }
             }
 

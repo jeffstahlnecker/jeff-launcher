@@ -20,7 +20,24 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
+sealed interface AgentOpenTarget {
+    data object NotificationIntent : AgentOpenTarget
+    data class WebUrl(val url: String) : AgentOpenTarget
+    data class InstalledApp(val packageName: String) : AgentOpenTarget
+}
+
+data class NotificationMatch(
+    val provider: AgentProvider,
+    val sourceLabel: String
+)
+
 object AgentIslandEngine {
+
+    private val BROWSER_PACKAGES = setOf(
+        "com.brave.browser",
+        "com.android.chrome",
+        "com.sec.android.app.sbrowser"
+    )
 
     private val lenientJson = Json {
         ignoreUnknownKeys = true
@@ -29,6 +46,73 @@ object AgentIslandEngine {
 
     private val numberedRegex = Regex("""^\s*\d+[.)]\s+(.+)$""")
     private val bulletRegex = Regex("""^\s*[-*•]\s+(.+)$""")
+
+    fun classifyNotification(packageName: String, title: String, subText: String): NotificationMatch? = when {
+        packageName == AgentProvider.ANTIGRAVITY.defaultPackageName ->
+            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Mobile")
+
+        packageName == AgentProvider.CLAUDE.defaultPackageName ->
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Mobile")
+
+        packageName in BROWSER_PACKAGES || packageName.startsWith("org.chromium.webapk") -> {
+            if (subText.contains("antigravity", ignoreCase = true) ||
+                title.contains("antigravity", ignoreCase = true)
+            ) {
+                NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web")
+            } else {
+                null
+            }
+        }
+
+        else -> null
+    }
+
+    fun resolveOpenTarget(
+        session: AgentSession,
+        installedPackages: Set<String>,
+        antigravityWebUrl: String,
+        antigravityShortcutUrl: String?
+    ): AgentOpenTarget {
+        if (session.fromNotification && !session.notificationKey.isNullOrBlank()) {
+            return AgentOpenTarget.NotificationIntent
+        }
+        val deepLink = session.deepLinkUrl?.trim()
+        if (!deepLink.isNullOrEmpty()) {
+            return AgentOpenTarget.WebUrl(deepLink)
+        }
+        return when (session.provider) {
+            AgentProvider.ANTIGRAVITY -> when {
+                installedPackages.contains(AgentProvider.ANTIGRAVITY.defaultPackageName) ->
+                    AgentOpenTarget.InstalledApp(AgentProvider.ANTIGRAVITY.defaultPackageName)
+
+                antigravityWebUrl.isNotBlank() ->
+                    AgentOpenTarget.WebUrl(antigravityWebUrl.trim())
+
+                !antigravityShortcutUrl.isNullOrBlank() ->
+                    AgentOpenTarget.WebUrl(antigravityShortcutUrl.trim())
+
+                else ->
+                    AgentOpenTarget.WebUrl(AgentProvider.ANTIGRAVITY.defaultWebUrl)
+            }
+
+            AgentProvider.CLAUDE -> if (installedPackages.contains(AgentProvider.CLAUDE.defaultPackageName)) {
+                AgentOpenTarget.InstalledApp(AgentProvider.CLAUDE.defaultPackageName)
+            } else {
+                AgentOpenTarget.WebUrl(AgentProvider.CLAUDE.defaultWebUrl)
+            }
+        }
+    }
+
+    fun openButtonLabel(session: AgentSession, installedPackages: Set<String>): String = when {
+        !session.deepLinkUrl.isNullOrBlank() ->
+            if (session.provider == AgentProvider.ANTIGRAVITY) "Open Antigravity Web" else "Open in Claude"
+
+        installedPackages.contains(session.provider.defaultPackageName) ->
+            "Open in ${session.provider.displayName}"
+
+        else ->
+            "Open ${session.provider.displayName} Web"
+    }
 
     fun priorityRank(status: AgentSessionStatus): Int = when (status) {
         AgentSessionStatus.NEEDS_YOU -> 0

@@ -413,11 +413,15 @@ fun LauncherRoot(
             }
 
             if (showAgentIslandSheet) {
+                val installedPackages = remember(uiState.installedApps) {
+                    uiState.installedApps.map { it.packageName }.toSet()
+                }
                 AgentIslandSheet(
                     sessions = uiState.agentSessions,
                     selectedSessionId = selectedAgentSessionId,
                     placement = islandConfig.placement,
                     relayError = uiState.agentRelayError,
+                    installedPackages = installedPackages,
                     onSelectSession = { selectedAgentSessionId = it },
                     onRetryRelay = { viewModel.refreshAgentRelay() },
                     onApprove = { viewModel.approveAgentSession(it) },

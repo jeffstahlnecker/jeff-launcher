@@ -1,6 +1,9 @@
 package dev.jeffstahlnecker.launcher.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -17,6 +20,7 @@ import dev.jeffstahlnecker.launcher.data.prefs.SecretStore
 import dev.jeffstahlnecker.launcher.data.seed.DefaultLayoutSeeder
 import dev.jeffstahlnecker.launcher.data.wallpaper.WallpaperStore
 import dev.jeffstahlnecker.launcher.domain.agent.AgentIslandEngine
+import dev.jeffstahlnecker.launcher.domain.agent.AgentOpenTarget
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
 import dev.jeffstahlnecker.launcher.domain.mode.ModeResolution
 import dev.jeffstahlnecker.launcher.domain.model.AgentIslandConfig
@@ -686,7 +690,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 secretStore.saveAgentRelaySecret(newSecret)
             }
             _hasSavedAgentRelaySecret.value = secretStore.hasAgentRelaySecret()
-            preferences.update { it.copy(agentIslandConfig = config) }
+            preferences.update { state ->
+                val updatedHome = if (config.antigravityWebUrl.isNotBlank()) {
+                    state.homePageItems.map { item ->
+                        if (item is PinnedItem.ShortcutSlot && item.id == "antigravity" && item.url.isBlank()) {
+                            item.copy(url = config.antigravityWebUrl.trim())
+                        } else {
+                            item
+                        }
+                    }
+                } else {
+                    state.homePageItems
+                }
+                state.copy(agentIslandConfig = config, homePageItems = updatedHome)
+            }
             if (config.enabled && config.relayUrl.isNotBlank()) {
                 refreshAgentRelay(config)
             } else {
@@ -818,20 +835,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun runAgentNextStep(session: AgentSession, stepIndex: Int) {
         val stepText = session.nextSteps.getOrNull(stepIndex)?.text ?: return
+        copyToClipboard("Agent Next Step", stepText)
         toggleAgentNextStep(session.id, stepIndex)
         val cfg = _uiState.value.prefs.agentIslandConfig
         if (cfg.relayUrl.isNotBlank() && !session.id.startsWith("notif:")) {
             viewModelScope.launch {
                 agentRelayRepository.sendDecision(cfg, session.id, "run_next", stepText)
                     .onSuccess {
-                        _messages.tryEmit("Queued: $stepText")
+                        _messages.tryEmit("Copied & queued: $stepText")
                     }
                     .onFailure {
+                        _messages.tryEmit("Copied step — opening ${session.provider.displayName} Web")
                         openAgentSession(session)
                     }
             }
         } else {
-            _messages.tryEmit("Next step: $stepText")
+            _messages.tryEmit("Copied step — paste in ${session.provider.displayName}")
             openAgentSession(session)
         }
     }
@@ -869,29 +888,46 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (session.fromNotification && AgentNotificationMirror.triggerOpen(session.notificationKey)) {
             return
         }
-        val link = session.deepLinkUrl?.takeIf { it.isNotBlank() }
-        if (link != null) {
-            openExternalUrl(link)
-            return
-        }
-        val targetApp = _uiState.value.installedApps.firstOrNull {
-            it.packageName == session.provider.defaultPackageName && !it.isWorkProfile
-        } ?: _uiState.value.installedApps.firstOrNull {
-            it.packageName == session.provider.defaultPackageName
-        }
-        if (targetApp != null) {
-            launchApp(targetApp.key)
-            return
-        }
-        val shortcutUrl = _uiState.value.prefs.homePageItems
+        val prefs = _uiState.value.prefs
+        val antigravityShortcut = (prefs.homePageItems + prefs.workPageItems + prefs.dockItems)
             .filterIsInstance<PinnedItem.ShortcutSlot>()
-            .firstOrNull { it.id == "antigravity" && it.url.isNotBlank() }
-            ?.url
-        if (shortcutUrl != null) {
-            openExternalUrl(shortcutUrl)
-        } else {
-            _messages.tryEmit("${session.provider.displayName} app not installed")
+            .firstOrNull { it.id == "antigravity" }
+        val installedPackages = _uiState.value.installedApps.map { it.packageName }.toSet()
+        val target = AgentIslandEngine.resolveOpenTarget(
+            session = session.copy(fromNotification = false),
+            installedPackages = installedPackages,
+            antigravityWebUrl = prefs.agentIslandConfig.antigravityWebUrl,
+            antigravityShortcutUrl = antigravityShortcut?.url
+        )
+        when (target) {
+            is AgentOpenTarget.InstalledApp -> {
+                val preferWork = session.tag == AppCategory.WORK
+                val targetApp = _uiState.value.installedApps.firstOrNull {
+                    it.packageName == target.packageName && it.isWorkProfile == preferWork
+                } ?: _uiState.value.installedApps.firstOrNull {
+                    it.packageName == target.packageName
+                }
+                if (targetApp != null) {
+                    launchApp(targetApp.key)
+                } else {
+                    _messages.tryEmit("${session.provider.displayName} app not installed")
+                }
+            }
+
+            is AgentOpenTarget.WebUrl -> {
+                val preferredBrowser = antigravityShortcut?.preferredBrowserPackage?.takeIf { it.isNotBlank() }
+                    ?: "com.brave.browser"
+                appRepository.openExternalUrl(target.url, preferredBrowserPackage = preferredBrowser)
+                    .onFailure { _messages.tryEmit(it.message ?: "Could not open link") }
+            }
+
+            AgentOpenTarget.NotificationIntent -> Unit
         }
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
     private fun updateLocalRelaySession(id: String, transform: (AgentSession) -> AgentSession) {

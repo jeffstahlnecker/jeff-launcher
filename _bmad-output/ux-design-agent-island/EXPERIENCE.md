@@ -3,7 +3,7 @@
 > **Owner:** Sally (`🎨`, UX Designer)  
 > **Target Device:** Samsung Galaxy S26 Ultra (6.9" AMOLED, One UI 8+ / Android 16+, S Pen, Edge Panel)  
 > **Status:** Confirmed Default (`Bottom Thumb`) · Unified Prototype & Native Android Build  
-> **Architecture:** Single `AgentSession` model fed by Pipe A (`NotificationListenerService` for `com.google.android.apps.antigravity` + `com.anthropic.claude`) and/or Pipe B (`~/.gemini/config/hooks.json` + `~/.claude/settings.json` → unified self-hosted Tailscale relay in `tools/agent-island/`)
+> **Architecture:** Single `AgentSession` model fed by Pipe A (Primary: `~/.gemini/config/hooks.json` + `~/.claude/settings.json` → unified self-hosted Tailscale relay in `tools/agent-island/`, no Antigravity Play Store app required) and/or Pipe B (Read-only `NotificationListenerService` for `com.anthropic.claude`, Brave/Chrome/WebAPK Antigravity Web Push, and `com.google.android.apps.antigravity` if installed)
 
 ---
 
@@ -48,17 +48,17 @@ Concurrent sessions from both providers are sorted deterministically by **human 
 4. **`running` — In Progress** · Sky Blue `#6EA8FF` · Gentle breathing dot + `Step X/Y` counter.
 
 ### Expanded Island Sheet Anatomy
-1. **Handle & Header:** Collapse grab bar, `Agent Island` title, active source badge (`AGY Hooks · devbox`, `Claude Code · devbox`, `AGY Mobile`, `Claude Mobile`), and `✕` close button.
+1. **Handle & Header:** Collapse grab bar, `Agent Island` title, active source badge (`AGY Hooks · devbox`, `Claude Code · devbox`, `AGY Web`, `Claude Mobile`), and `✕` close button.
 2. **Stale / Offline Relay Banner *(conditional)*:** Amber inline strip (`Relay offline · showing cached state`) with one-tap `Retry` whenever the hook relay cannot be reached. Cached sessions remain usable.
 3. **Multi-Session Switcher Tabs *(hidden when ≤1 session active)*:** Compact priority-sorted pills showing status dot + provider accent dot/badge + repo name.
 4. **Session Identity & Prompt Recap:** Repo name, provider pill (`AGY` / `Claude`), Work/Home tag pill, model + relative timestamp, status chip, quoted prompt line, and 2–3 line latest response summary.
 5. **State-Specific Action Core:**
-   - **`needs_you` (`approval`):** Monospace command/tool block, **`Approve`**, **`Deny`**, and safety note: *"Falls back to terminal in 45s — never auto-approves."*
+   - **`needs_you` (`approval`):** Monospace command/tool block, **`Approve`**, **`Deny`**, and safety note: *"Falls back to desktop (`ask`) on timeout — never auto-approves."*
    - **`needs_you` (`question`):** One-tap choice pills + inline quick-reply box and **Send** button.
-   - **`done` (`next steps`):** Numbered, checkable **Next Steps** list with one-tap **`Run ▸`** trigger per step.
+   - **`done` (`next steps`):** Numbered, checkable **Next Steps** list with one-tap **`Run ▸`** trigger per step (copies the step to the clipboard for one-paste continuation in Antigravity Web and queues it through the relay when connected).
    - **`running`:** Determinate progress bar (`Step X of Y`), current tool label, and compact step trail.
    - **`error`:** Scoped error detail box + **`Retry step`** button.
-6. **Footer:** Provider-aware action button (**`Open in Antigravity ↗`** or **`Open in Claude ↗`**) + **`Dismiss`** (clears from Island only — never cancels or mutes Android notifications).
+6. **Footer:** Provider-aware action button (**`Open Antigravity Web ↗`** — or `Open in Antigravity ↗` if native app is ever installed — vs. **`Open in Claude ↗`** / `Open Claude Web ↗`) + **`Dismiss`** (clears from Island only — never cancels or mutes Android notifications).
 
 ---
 
@@ -66,8 +66,8 @@ Concurrent sessions from both providers are sorted deterministically by **human 
 
 | Layer | Antigravity | Claude Code / Claude | Shared in `jeff-launcher` |
 | :--- | :--- | :--- | :--- |
-| **Pipe A (Zero-server, on-device)** | `com.google.android.apps.antigravity` (`Needs you` + `Finished runs` notifications, incl. inline Approve / Quick Reply) | `com.anthropic.claude` (response / completion notifications) | Single read-only `AgentNotificationListenerService` (never mutes or cancels notifications) |
-| **Pipe B (Full status + Next Steps via hooks)** | `~/.gemini/config/hooks.json` (`SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse`, `Stop` + `transcriptPath`) | `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `Notification`, `Stop` + `transcript_path`) | `tools/agent-island/emit_hook.py` normalizes both into one JSON schema and POSTs to `tools/agent-island/relay.py` (`POST /api/agent-island/events`); Android reads `GET /api/agent-island/state` with Bearer token in `SecretStore.kt` |
+| **Pipe A (Primary — zero Play Store app required)** | `~/.gemini/config/hooks.json` (`SessionStart`, `PreInvocation`, `PreToolUse` with optional `--wait-decision 25` failing safe to `"ask"`, `PostToolUse`, `Stop` + `transcriptPath`) | `~/.claude/settings.json` (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest` with optional `--wait-decision 25`, `Notification`, `Stop` + `transcript_path`) | `tools/agent-island/emit_hook.py` normalizes both into one JSON schema (incl. optional `deepLinkUrl` via `AGENT_ISLAND_AGY_WEB_URL`) and POSTs to `tools/agent-island/relay.py` (`POST /api/agent-island/events`); Android reads `GET /api/agent-island/state` with Bearer token in `SecretStore.kt` |
+| **Pipe B (Optional, on-device, read-only)** | Brave / Chrome / Samsung Internet / WebAPK Web Push notifications titled/tagged `Antigravity` (plus `com.google.android.apps.antigravity` if ever installed) | `com.anthropic.claude` (response / completion notifications) | Single read-only `AgentNotificationListenerService` (never mutes or cancels notifications) |
 
 ---
 

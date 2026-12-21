@@ -24,6 +24,12 @@ enum class AgentProvider {
             ANTIGRAVITY -> "com.google.android.apps.antigravity"
             CLAUDE -> "com.anthropic.claude"
         }
+
+    val defaultWebUrl: String
+        get() = when (this) {
+            ANTIGRAVITY -> "https://antigravity.google"
+            CLAUDE -> "https://claude.ai"
+        }
 }
 
 @Serializable
@@ -95,5 +101,6 @@ data class AgentIslandConfig(
     val matchActiveMode: Boolean = false,
     val notificationMirrorEnabled: Boolean = true,
     val relayUrl: String = "",
-    val useRelayBearerAuth: Boolean = true
+    val useRelayBearerAuth: Boolean = true,
+    val antigravityWebUrl: String = ""
 )
