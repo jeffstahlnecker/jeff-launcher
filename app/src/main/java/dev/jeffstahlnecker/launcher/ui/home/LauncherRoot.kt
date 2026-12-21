@@ -4,12 +4,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,20 +36,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
@@ -64,12 +68,16 @@ import dev.jeffstahlnecker.launcher.ui.briefing.BriefingScreen
 import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
 import dev.jeffstahlnecker.launcher.ui.widgets.WidgetHostController
 import dev.jeffstahlnecker.launcher.ui.widgets.WidgetSlotTarget
-import kotlin.math.abs
 
 private data class SelectedSlotAction(
     val page: TargetPage,
     val index: Int,
     val item: PinnedItem
+)
+
+private data class MissingSlotPrompt(
+    val page: TargetPage,
+    val index: Int
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -86,13 +94,23 @@ fun LauncherRoot(
 ) {
     // 3 pages: 0 = Left-swipe Personal Briefing (-1), 1 = Active Mode front page, 2 = Secondary page.
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
+    val page1GridState = rememberLazyGridState()
+    val page2GridState = rememberLazyGridState()
     val density = LocalDensity.current
     val edgeSafeZonePx = with(density) { uiState.prefs.edgeSafeZoneDp.dp.toPx() }
+    val swipeSearchThresholdPx = with(density) { 56.dp.toPx() }
 
     var containerWidthPx by remember { mutableFloatStateOf(1080f) }
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
     var touchInRightEdge by remember { mutableStateOf(false) }
+    var lastPointerWasStylus by remember { mutableStateOf(false) }
     var showModeOverrideDialog by remember { mutableStateOf(false) }
     var slotActionTarget by remember { mutableStateOf<SelectedSlotAction?>(null) }
+    var missingSlotPrompt by remember { mutableStateOf<MissingSlotPrompt?>(null) }
+
+    val topOverlayHeightDp = with(density) { topOverlayHeightPx.toDp() }
+    val bottomOverlayHeightDp = with(density) { bottomOverlayHeightPx.toDp() }
 
     // Pressing the hardware/gesture Home button snaps back cleanly to Page 1.
     LaunchedEffect(homeResetSignal) {
@@ -108,8 +126,47 @@ fun LauncherRoot(
         else -> pageOneIsWork
     }
 
+    // NestedScrollConnection observes unconsumed upward drags from the grid itself so swipe-up
+    // search works reliably anywhere over icons without fighting LazyVerticalGrid scrolling.
+    val swipeUpSearchConnection = remember(pagerState, swipeSearchThresholdPx) {
+        var accumulatedUpDrag = 0f
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source != NestedScrollSource.UserInput ||
+                    pagerState.currentPage == 0 ||
+                    touchInRightEdge ||
+                    lastPointerWasStylus
+                ) {
+                    accumulatedUpDrag = 0f
+                    return Offset.Zero
+                }
+                if (available.y < 0f) {
+                    accumulatedUpDrag += available.y
+                    if (accumulatedUpDrag < -swipeSearchThresholdPx) {
+                        accumulatedUpDrag = 0f
+                        onOpenSearch()
+                    }
+                } else if (available.y > 0f) {
+                    accumulatedUpDrag = 0f
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                accumulatedUpDrag = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+
     // Offset factor: 0f on Pages 1 & 2 (persistent widgets + dock stay fixed); slides right as user enters Page 0 (Briefing).
     val briefingProgress = (1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction)).coerceIn(0f, 1f)
+    val sharedOverlayAlpha = (1f - briefingProgress * 1.1f).coerceIn(0f, 1f)
+    val sharedOverlayShiftPx = briefingProgress * containerWidthPx
 
     Box(
         modifier = modifier
@@ -122,14 +179,18 @@ fun LauncherRoot(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val first = event.changes.firstOrNull() ?: continue
-                        if (first.type == PointerType.Stylus || first.type == PointerType.Eraser) {
+                        val isStylus = first.type == PointerType.Stylus || first.type == PointerType.Eraser
+                        if (isStylus) {
+                            lastPointerWasStylus = true
                             touchInRightEdge = false
                             continue
                         }
                         if (first.pressed && !first.previousPressed) {
+                            lastPointerWasStylus = false
                             touchInRightEdge = first.position.x >= (containerWidthPx - edgeSafeZonePx)
                         } else if (event.changes.none { it.pressed }) {
                             touchInRightEdge = false
+                            lastPointerWasStylus = false
                         }
                     }
                 }
@@ -141,182 +202,169 @@ fun LauncherRoot(
             homeWallpaper = uiState.homeWallpaper
         )
 
-        // Single persistent top zone (Mode bar + Dæly Calendar & Weather widgets) + bottom Dock
-        // positioned in lockstep behind Page 1 & Page 2 so AppWidgetHostView never duplicates.
-        val sharedOverlayAlpha = (1f - briefingProgress * 1.1f).coerceIn(0f, 1f)
-        val sharedOverlayShiftPx = briefingProgress * containerWidthPx
-
-        Column(
+        // Layered Box keeps Briefing full-height from pixel 0 and keeps the single AppWidgetHostView
+        // strip + bottom thumb cluster always composed (zero detach/snap during page swipes).
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            if (briefingProgress < 0.99f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .graphicsLayer {
-                            translationX = sharedOverlayShiftPx
-                            alpha = sharedOverlayAlpha
-                        }
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ModeControlBar(
-                            activeMode = uiState.resolution.activeMode,
-                            reason = uiState.resolution.reason,
-                            overrideExpiresAt = uiState.resolution.overrideExpiresAt,
-                            vacationEventTitle = uiState.resolution.vacationEventTitle,
-                            showEndOfWorkPausePrompt = uiState.resolution.showEndOfWorkPausePrompt,
-                            isWorkPageCurrentlyShown = currentPageShowsWork,
-                            onModePillClick = { showModeOverrideDialog = true },
-                            onClearOverride = { viewModel.clearManualOverride() },
-                            onPauseWorkProfile = { viewModel.requestSetWorkProfilePaused(true) },
-                            onDismissPausePrompt = { viewModel.dismissEndOfWorkPromptToday() },
-                            onOpenSettings = onOpenSettings
+            // Layer 1: Full-height 3-page HorizontalPager
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !touchInRightEdge,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(swipeUpSearchConnection)
+            ) { page ->
+                when (page) {
+                    0 -> {
+                        BriefingScreen(
+                            briefing = uiState.briefing,
+                            isLoading = uiState.briefingLoading,
+                            error = uiState.briefingError,
+                            allowHtmlJavaScript = uiState.prefs.briefingConfig.allowHtmlJavaScript,
+                            onRefresh = { viewModel.refreshBriefing() },
+                            onOpenSettings = onOpenSettings,
+                            onOpenExternalUrl = { url -> viewModel.openExternalUrl(url) }
                         )
+                    }
 
-                        PersistentWidgetStrip(
-                            calendarWidgetId = uiState.prefs.widgetSlots.calendarWidgetId,
-                            weatherWidgetId = uiState.prefs.widgetSlots.weatherWidgetId,
-                            calendarHeightDp = uiState.prefs.widgetSlots.calendarHeightDp,
-                            weatherHeightDp = uiState.prefs.widgetSlots.weatherHeightDp,
-                            widgetHostController = widgetHostController,
-                            onPickCalendar = { onPickWidget(WidgetSlotTarget.CALENDAR) },
-                            onPickWeather = { onPickWidget(WidgetSlotTarget.WEATHER) }
+                    1, 2 -> {
+                        val showWork = if (page == 1) pageOneIsWork else !pageOneIsWork
+                        val targetPage = if (showWork) TargetPage.WORK else TargetPage.HOME
+                        val items = if (showWork) uiState.prefs.workPageItems else uiState.prefs.homePageItems
+                        val title = if (showWork) "Work Apps" else "Home Apps"
+                        val gridState = if (page == 1) page1GridState else page2GridState
+                        AppGridPage(
+                            title = title,
+                            items = items,
+                            appsByKey = uiState.appsByKey,
+                            appRepository = viewModel.appRepository,
+                            isWorkProfilePaused = uiState.isWorkProfilePaused,
+                            gridState = gridState,
+                            topPadding = topOverlayHeightDp,
+                            bottomPadding = bottomOverlayHeightDp,
+                            onItemClick = { item ->
+                                when (item) {
+                                    is PinnedItem.AppSlot -> {
+                                        uiState.appsByKey[item.appKey]?.let { viewModel.launchApp(it.key) }
+                                    }
+
+                                    is PinnedItem.ShortcutSlot -> {
+                                        viewModel.launchShortcut(item, targetPage)
+                                    }
+                                }
+                            },
+                            onMissingAppClick = { index ->
+                                missingSlotPrompt = MissingSlotPrompt(targetPage, index)
+                            },
+                            onItemLongClick = { index, item ->
+                                slotActionTarget = SelectedSlotAction(targetPage, index, item)
+                            }
                         )
                     }
                 }
             }
 
-            // Middle horizontal pager slot (leaves room for Briefing fullscreen when on page 0).
+            // Layer 2: Single persistent Dæly Calendar & Weather widget strip (always composed)
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .pointerInput(pagerState.currentPage, touchInRightEdge) {
-                        if (pagerState.currentPage == 0 || touchInRightEdge) return@pointerInput
-                        var cumulativeDragY = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { cumulativeDragY = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                if (change.type == PointerType.Stylus || change.type == PointerType.Eraser) return@detectVerticalDragGestures
-                                cumulativeDragY += dragAmount
-                                if (cumulativeDragY < -90f && abs(cumulativeDragY) > 0f) {
-                                    cumulativeDragY = 0f
-                                    onOpenSearch()
-                                }
-                            }
-                        )
+                    .onSizeChanged { topOverlayHeightPx = it.height }
+                    .graphicsLayer {
+                        translationX = sharedOverlayShiftPx
+                        alpha = sharedOverlayAlpha
                     }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    userScrollEnabled = !touchInRightEdge,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    when (page) {
-                        0 -> {
-                            BriefingScreen(
-                                briefing = uiState.briefing,
-                                isLoading = uiState.briefingLoading,
-                                error = uiState.briefingError,
-                                onRefresh = { viewModel.refreshBriefing() },
-                                onOpenSettings = onOpenSettings,
-                                onOpenExternalUrl = { url -> viewModel.openExternalUrl(url) }
-                            )
-                        }
-
-                        1, 2 -> {
-                            val showWork = if (page == 1) pageOneIsWork else !pageOneIsWork
-                            val targetPage = if (showWork) TargetPage.WORK else TargetPage.HOME
-                            val items = if (showWork) uiState.prefs.workPageItems else uiState.prefs.homePageItems
-                            val title = if (showWork) "Work Apps" else "Home Apps"
-                            AppGridPage(
-                                title = title,
-                                items = items,
-                                appsByKey = uiState.appsByKey,
-                                appRepository = viewModel.appRepository,
-                                isWorkProfilePaused = uiState.isWorkProfilePaused,
-                                onItemClick = { item ->
-                                    when (item) {
-                                        is PinnedItem.AppSlot -> {
-                                            uiState.appsByKey[item.appKey]?.let { viewModel.launchApp(it.key) }
-                                        }
-
-                                        is PinnedItem.ShortcutSlot -> {
-                                            viewModel.launchShortcut(item, targetPage)
-                                        }
-                                    }
-                                },
-                                onItemLongClick = { index, item ->
-                                    slotActionTarget = SelectedSlotAction(targetPage, index, item)
-                                }
-                            )
-                        }
-                    }
-                }
+                PersistentWidgetStrip(
+                    calendarWidgetId = uiState.prefs.widgetSlots.calendarWidgetId,
+                    weatherWidgetId = uiState.prefs.widgetSlots.weatherWidgetId,
+                    calendarHeightDp = uiState.prefs.widgetSlots.calendarHeightDp,
+                    weatherHeightDp = uiState.prefs.widgetSlots.weatherHeightDp,
+                    widgetHostController = widgetHostController,
+                    onPickCalendar = { onPickWidget(WidgetSlotTarget.CALENDAR) },
+                    onPickWeather = { onPickWidget(WidgetSlotTarget.WEATHER) }
+                )
             }
 
-            if (briefingProgress < 0.99f) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 10.dp)
-                        .graphicsLayer {
-                            translationX = sharedOverlayShiftPx
-                            alpha = sharedOverlayAlpha
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Page dots for Briefing / Page 1 / Page 2
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        repeat(3) { idx ->
-                            val isSelected = pagerState.currentPage == idx
-                            Box(
-                                modifier = Modifier
-                                    .size(width = if (isSelected) 16.dp else 6.dp, height = 6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) {
-                                            if (uiState.resolution.activeMode == LauncherMode.WORK) LauncherColors.WorkAccent
-                                            else LauncherColors.HomeAccent
-                                        } else {
-                                            Color(0x55FFFFFF)
-                                        }
-                                    )
-                            )
-                        }
+            // Layer 3: Bottom thumb cluster (End-of-work prompt + Mode pill/Settings + dots + Dock)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { bottomOverlayHeightPx = it.height }
+                    .graphicsLayer {
+                        translationX = sharedOverlayShiftPx
+                        alpha = sharedOverlayAlpha
                     }
+                    .padding(top = 6.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ModeControlBar(
+                    activeMode = uiState.resolution.activeMode,
+                    reason = uiState.resolution.reason,
+                    overrideExpiresAt = uiState.resolution.overrideExpiresAt,
+                    vacationEventTitle = uiState.resolution.vacationEventTitle,
+                    showEndOfWorkPausePrompt = uiState.resolution.showEndOfWorkPausePrompt,
+                    isWorkPageCurrentlyShown = currentPageShowsWork,
+                    onModePillClick = { showModeOverrideDialog = true },
+                    onClearOverride = { viewModel.clearManualOverride() },
+                    onPauseWorkProfile = { viewModel.requestSetWorkProfilePaused(true) },
+                    onDismissPausePrompt = { viewModel.dismissEndOfWorkPromptToday() },
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
 
-                    PersistentDock(
-                        dockItems = uiState.prefs.dockItems,
-                        appsByKey = uiState.appsByKey,
-                        appRepository = viewModel.appRepository,
-                        isWorkProfilePaused = uiState.isWorkProfilePaused,
-                        onItemClick = { item ->
-                            when (item) {
-                                is PinnedItem.AppSlot -> uiState.appsByKey[item.appKey]?.let { viewModel.launchApp(it.key) }
-                                is PinnedItem.ShortcutSlot -> viewModel.launchShortcut(item, TargetPage.DOCK)
-                            }
-                        },
-                        onItemLongClick = { index, item ->
-                            slotActionTarget = SelectedSlotAction(TargetPage.DOCK, index, item)
-                        }
-                    )
-
-                    Text(
-                        text = "Swipe up for search",
-                        color = LauncherColors.TextSecondary.copy(alpha = 0.72f),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.clickable(onClick = onOpenSearch)
-                    )
+                // Page dots for Briefing / Page 1 / Page 2
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(3) { idx ->
+                        val isSelected = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .size(width = if (isSelected) 16.dp else 6.dp, height = 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) {
+                                        if (uiState.resolution.activeMode == LauncherMode.WORK) LauncherColors.WorkAccent
+                                        else LauncherColors.HomeAccent
+                                    } else {
+                                        LauncherColors.PageDotInactive
+                                    }
+                                )
+                        )
+                    }
                 }
+
+                PersistentDock(
+                    dockItems = uiState.prefs.dockItems,
+                    appsByKey = uiState.appsByKey,
+                    appRepository = viewModel.appRepository,
+                    isWorkProfilePaused = uiState.isWorkProfilePaused,
+                    onItemClick = { item ->
+                        when (item) {
+                            is PinnedItem.AppSlot -> uiState.appsByKey[item.appKey]?.let { viewModel.launchApp(it.key) }
+                            is PinnedItem.ShortcutSlot -> viewModel.launchShortcut(item, TargetPage.DOCK)
+                        }
+                    },
+                    onItemLongClick = { index, item ->
+                        slotActionTarget = SelectedSlotAction(TargetPage.DOCK, index, item)
+                    }
+                )
+
+                Text(
+                    text = "Swipe up for search",
+                    color = LauncherColors.TextSecondary.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.clickable(onClick = onOpenSearch)
+                )
             }
         }
     }
@@ -332,6 +380,30 @@ fun LauncherRoot(
             onClearOverride = { viewModel.clearManualOverride() },
             onToggleWorkProfilePaused = { pause -> viewModel.requestSetWorkProfilePaused(pause) },
             onDismiss = { showModeOverrideDialog = false }
+        )
+    }
+
+    missingSlotPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { missingSlotPrompt = null },
+            containerColor = LauncherColors.SurfaceModal,
+            title = { Text("App no longer installed", color = LauncherColors.TextPrimary) },
+            text = {
+                Text(
+                    text = "Remove this placeholder from the grid?",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.removeItemFromPage(prompt.page, prompt.index)
+                    missingSlotPrompt = null
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { missingSlotPrompt = null }) { Text("Keep") }
+            }
         )
     }
 
@@ -351,7 +423,7 @@ fun LauncherRoot(
             containerColor = LauncherColors.SurfaceModal,
             title = {
                 val title = when (val item = action.item) {
-                    is PinnedItem.AppSlot -> app?.label ?: "App"
+                    is PinnedItem.AppSlot -> app?.label ?: "Uninstalled App"
                     is PinnedItem.ShortcutSlot -> item.label
                 }
                 Text(title, color = LauncherColors.TextPrimary)
@@ -468,7 +540,6 @@ private fun PersistentWidgetStrip(
     onPickCalendar: () -> Unit,
     onPickWeather: () -> Unit
 ) {
-    val density = LocalDensity.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WidgetSlotBox(
             widgetId = calendarWidgetId,
@@ -477,8 +548,7 @@ private fun PersistentWidgetStrip(
             placeholderTitle = "Add Dæly Calendar widget",
             placeholderSubtitle = "Always visible on both Work and Home pages",
             isCalendar = true,
-            onPick = onPickCalendar,
-            density = density
+            onPick = onPickCalendar
         )
         WidgetSlotBox(
             widgetId = weatherWidgetId,
@@ -487,8 +557,7 @@ private fun PersistentWidgetStrip(
             placeholderTitle = "Add Weather widget",
             placeholderSubtitle = "Tap to select your preferred weather widget",
             isCalendar = false,
-            onPick = onPickWeather,
-            density = density
+            onPick = onPickWeather
         )
     }
 }
@@ -501,8 +570,7 @@ private fun WidgetSlotBox(
     placeholderTitle: String,
     placeholderSubtitle: String,
     isCalendar: Boolean,
-    onPick: () -> Unit,
-    density: androidx.compose.ui.unit.Density
+    onPick: () -> Unit
 ) {
     val hasBoundWidget = widgetId >= 0 && widgetHostController.getProviderInfo(widgetId) != null
     if (hasBoundWidget) {

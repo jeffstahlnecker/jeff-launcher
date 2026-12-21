@@ -112,7 +112,7 @@ fun SearchOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xF00B1018))
+            .background(LauncherColors.SearchScrim)
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .imePadding()
@@ -258,7 +258,7 @@ fun SearchOverlay(
                         if (bmp != null) {
                             Image(bmp, contentDescription = app.label, modifier = Modifier.size(42.dp))
                         } else {
-                            FallbackGlyph(app.label, Color(0xFF475569), 42.dp)
+                            FallbackGlyph(app.label, LauncherColors.FallbackTileBg, 42.dp)
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -278,16 +278,16 @@ fun SearchOverlay(
                                 )
                             }
                         }
-                        if (AppSearchEngine.isExcluded(app, excludedSet)) {
-                            Text(
-                                text = "Hidden from suggestions",
-                                color = LauncherColors.TextSecondary,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier
-                                    .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
+                    }
+                }
+                if (query.isNotBlank() && results.isEmpty()) {
+                    item(key = "empty_search_state") {
+                        Text(
+                            text = "No installed apps match \"$query\"",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 18.dp)
+                        )
                     }
                 }
             }

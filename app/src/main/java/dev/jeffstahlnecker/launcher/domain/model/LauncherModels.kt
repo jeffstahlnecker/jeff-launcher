@@ -118,7 +118,8 @@ data class BriefingConfig(
     val url: String = "",
     val localFileUri: String = "",
     val authType: BriefingAuthType = BriefingAuthType.NONE,
-    val basicUsername: String = ""
+    val basicUsername: String = "",
+    val allowHtmlJavaScript: Boolean = true
 )
 
 @Serializable

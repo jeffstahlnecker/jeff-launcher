@@ -1,10 +1,12 @@
 package dev.jeffstahlnecker.launcher.ui.settings
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -70,6 +75,7 @@ fun SettingsScreen(
     onOpenHomeSettings: () -> Unit,
     onPickWallpaper: (LauncherMode) -> Unit,
     onPickWidget: (WidgetSlotTarget) -> Unit,
+    onRemoveWidget: (WidgetSlotTarget) -> Unit,
     onPickBriefingFile: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onClose: () -> Unit,
@@ -86,6 +92,7 @@ fun SettingsScreen(
     var briefingUrl by remember(prefs.briefingConfig.url) { mutableStateOf(prefs.briefingConfig.url) }
     var briefingAuth by remember(prefs.briefingConfig.authType) { mutableStateOf(prefs.briefingConfig.authType) }
     var briefingUsername by remember(prefs.briefingConfig.basicUsername) { mutableStateOf(prefs.briefingConfig.basicUsername) }
+    var briefingAllowJs by remember(prefs.briefingConfig.allowHtmlJavaScript) { mutableStateOf(prefs.briefingConfig.allowHtmlJavaScript) }
     var briefingSecretDraft by remember { mutableStateOf("") }
 
     var icsUrlDraft by remember(prefs.vacationConfig.icsUrl) { mutableStateOf(prefs.vacationConfig.icsUrl) }
@@ -279,6 +286,26 @@ fun SettingsScreen(
 
             // Wallpapers
             SettingsSection("Work & Home Wallpapers") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WallpaperPreviewCard(
+                        label = "Work",
+                        bitmap = uiState.workWallpaper,
+                        defaultColors = listOf(
+                            LauncherColors.WorkDefaultTop,
+                            LauncherColors.WorkDefaultBottom
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    WallpaperPreviewCard(
+                        label = "Home",
+                        bitmap = uiState.homeWallpaper,
+                        defaultColors = listOf(
+                            LauncherColors.HomeDefaultTop,
+                            LauncherColors.HomeDefaultBottom
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onPickWallpaper(LauncherMode.WORK) }, modifier = Modifier.weight(1f)) {
                         Text("Pick Work")
@@ -319,6 +346,20 @@ fun SettingsScreen(
                     }
                     OutlinedButton(onClick = { onPickWidget(WidgetSlotTarget.WEATHER) }, modifier = Modifier.weight(1f)) {
                         Text("Pick Weather")
+                    }
+                }
+                if (prefs.widgetSlots.calendarWidgetId >= 0 || prefs.widgetSlots.weatherWidgetId >= 0) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (prefs.widgetSlots.calendarWidgetId >= 0) {
+                            TextButton(onClick = { onRemoveWidget(WidgetSlotTarget.CALENDAR) }) {
+                                Text("Remove Calendar", color = LauncherColors.DangerAccent)
+                            }
+                        }
+                        if (prefs.widgetSlots.weatherWidgetId >= 0) {
+                            TextButton(onClick = { onRemoveWidget(WidgetSlotTarget.WEATHER) }) {
+                                Text("Remove Weather", color = LauncherColors.DangerAccent)
+                            }
+                        }
                     }
                 }
                 Text("Calendar height: ${prefs.widgetSlots.calendarHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
@@ -470,6 +511,31 @@ fun SettingsScreen(
                     }
                 }
 
+                if (briefingSource != BriefingSourceType.SAMPLE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Allow JavaScript in HTML briefings",
+                                color = LauncherColors.TextPrimary,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = "Needed for interactive Claude artifacts. File/content access stays disabled.",
+                                color = LauncherColors.TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = briefingAllowJs,
+                            onCheckedChange = { briefingAllowJs = it }
+                        )
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
                         viewModel.saveBriefingConfig(
@@ -478,7 +544,8 @@ fun SettingsScreen(
                                 url = briefingUrl.trim(),
                                 localFileUri = prefs.briefingConfig.localFileUri,
                                 authType = briefingAuth,
-                                basicUsername = briefingUsername.trim()
+                                basicUsername = briefingUsername.trim(),
+                                allowHtmlJavaScript = briefingAllowJs
                             ),
                             newSecret = briefingSecretDraft.ifEmpty { null },
                             clearSecret = briefingAuth == BriefingAuthType.NONE
@@ -630,5 +697,49 @@ private fun SettingsSection(
             fontWeight = FontWeight.SemiBold
         )
         content()
+    }
+}
+
+@Composable
+private fun WallpaperPreviewCard(
+    label: String,
+    bitmap: ImageBitmap?,
+    defaultColors: List<androidx.compose.ui.graphics.Color>,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(92.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(12.dp))
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "$label wallpaper preview",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(LauncherColors.WallpaperScrimBottom)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(defaultColors))
+            )
+        }
+        Text(
+            text = if (bitmap != null) "$label · Custom" else "$label · Default",
+            color = LauncherColors.TextPrimary,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+        )
     }
 }

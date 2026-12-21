@@ -497,6 +497,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearCalendarWidget(onDeleted: (Int) -> Unit = {}) {
+        val prevId = _uiState.value.prefs.widgetSlots.calendarWidgetId
+        viewModelScope.launch {
+            preferences.update { it.copy(widgetSlots = it.widgetSlots.copy(calendarWidgetId = -1)) }
+            if (prevId >= 0) onDeleted(prevId)
+            _messages.tryEmit("Calendar widget removed")
+        }
+    }
+
+    fun clearWeatherWidget(onDeleted: (Int) -> Unit = {}) {
+        val prevId = _uiState.value.prefs.widgetSlots.weatherWidgetId
+        viewModelScope.launch {
+            preferences.update { it.copy(widgetSlots = it.widgetSlots.copy(weatherWidgetId = -1)) }
+            if (prevId >= 0) onDeleted(prevId)
+            _messages.tryEmit("Weather widget removed")
+        }
+    }
+
     fun updateWidgetHeights(calendarHeightDp: Int, weatherHeightDp: Int) {
         viewModelScope.launch {
             preferences.update {

@@ -1,6 +1,7 @@
 package dev.jeffstahlnecker.launcher.ui.briefing
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,17 +27,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,23 +48,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingBlock
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingFormat
+import dev.jeffstahlnecker.launcher.data.briefing.BriefingJsonParser
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingSpan
 import dev.jeffstahlnecker.launcher.data.briefing.CachedBriefing
 import dev.jeffstahlnecker.launcher.data.briefing.MarkdownParser
 import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BriefingScreen(
     briefing: CachedBriefing?,
     isLoading: Boolean,
     error: String?,
+    allowHtmlJavaScript: Boolean = true,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -70,7 +72,7 @@ fun BriefingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xE60B1018))
+            .background(LauncherColors.BriefingScrim)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
@@ -101,7 +103,9 @@ fun BriefingScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isLoading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .size(18.dp),
                         strokeWidth = 2.dp,
                         color = LauncherColors.WorkAccent
                     )
@@ -125,20 +129,36 @@ fun BriefingScreen(
         }
 
         if (!error.isNullOrBlank()) {
+            val isStaleWarning = briefing != null
             Spacer(modifier = Modifier.height(6.dp))
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x33F87171))
-                    .border(1.dp, Color(0x66F87171), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .background(if (isStaleWarning) LauncherColors.WarningContainer else LauncherColors.ErrorContainer)
+                    .border(
+                        1.dp,
+                        if (isStaleWarning) LauncherColors.WarningBorder else LauncherColors.ErrorBorder,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = error,
-                    color = Color(0xFFFECACA),
-                    style = MaterialTheme.typography.bodySmall
+                    text = if (isStaleWarning) "Showing cached briefing · $error" else error,
+                    color = if (isStaleWarning) LauncherColors.WarningText else LauncherColors.ErrorText,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = onRefresh) {
+                    Text(
+                        text = "Retry",
+                        color = if (isStaleWarning) LauncherColors.WarningText else LauncherColors.ErrorText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
@@ -156,21 +176,34 @@ fun BriefingScreen(
             when (briefing.format) {
                 BriefingFormat.HTML -> HtmlBriefingView(
                     html = briefing.content,
+                    allowJavaScript = allowHtmlJavaScript,
                     onExternalUrl = onOpenExternalUrl,
                     modifier = Modifier.weight(1f)
                 )
 
-                BriefingFormat.MARKDOWN -> MarkdownBriefingView(
-                    markdown = briefing.content,
-                    onExternalUrl = onOpenExternalUrl,
-                    modifier = Modifier.weight(1f)
-                )
+                BriefingFormat.MARKDOWN -> PullToRefreshBox(
+                    isRefreshing = isLoading,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    MarkdownBriefingView(
+                        markdown = briefing.content,
+                        onExternalUrl = onOpenExternalUrl,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-                BriefingFormat.JSON -> JsonBriefingView(
-                    rawJson = briefing.content,
-                    onExternalUrl = onOpenExternalUrl,
-                    modifier = Modifier.weight(1f)
-                )
+                BriefingFormat.JSON -> PullToRefreshBox(
+                    isRefreshing = isLoading,
+                    onRefresh = onRefresh,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    JsonBriefingView(
+                        rawJson = briefing.content,
+                        onExternalUrl = onOpenExternalUrl,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
@@ -180,6 +213,7 @@ fun BriefingScreen(
 @Composable
 private fun HtmlBriefingView(
     html: String,
+    allowJavaScript: Boolean,
     onExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -189,9 +223,13 @@ private fun HtmlBriefingView(
             .clip(RoundedCornerShape(16.dp)),
         factory = { context ->
             WebView(context).apply {
-                settings.javaScriptEnabled = false
+                settings.javaScriptEnabled = allowJavaScript
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                settings.domStorageEnabled = false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    settings.isAlgorithmicDarkeningAllowed = true
+                }
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(
@@ -209,6 +247,9 @@ private fun HtmlBriefingView(
             }
         },
         update = { webView ->
+            if (webView.settings.javaScriptEnabled != allowJavaScript) {
+                webView.settings.javaScriptEnabled = allowJavaScript
+            }
             webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
         }
     )
@@ -314,7 +355,11 @@ private fun RichSpanText(
                         val start = length
                         append(span.text)
                         if (span.bold) {
-                            addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = LauncherColors.TextPrimary), start, length)
+                            addStyle(
+                                SpanStyle(fontWeight = FontWeight.SemiBold, color = LauncherColors.TextPrimary),
+                                start,
+                                length
+                            )
                         }
                     }
 
@@ -355,7 +400,7 @@ private fun JsonBriefingView(
     onExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sections = remember(rawJson) { parseJsonSections(rawJson) }
+    val parsed = remember(rawJson) { BriefingJsonParser.parse(rawJson) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -363,53 +408,87 @@ private fun JsonBriefingView(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (sections.isEmpty()) {
+        if (parsed == null) {
             Text(
                 text = rawJson,
                 color = LauncherColors.TextSecondary,
                 style = MaterialTheme.typography.bodySmall
             )
         } else {
-            sections.forEach { sec ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(LauncherColors.SurfaceCard)
-                        .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(14.dp))
-                        .let { mod ->
-                            if (!sec.url.isNullOrBlank()) mod.clickable { onExternalUrl(sec.url) } else mod
+            if (!parsed.title.isNullOrBlank() || !parsed.generatedAt.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    parsed.title?.takeIf { it.isNotBlank() }?.let { title ->
+                        Text(
+                            text = title,
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    parsed.generatedAt?.takeIf { it.isNotBlank() }?.let { ts ->
+                        Text(
+                            text = ts,
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            parsed.groups.forEach { group ->
+                if (!group.heading.isNullOrBlank()) {
+                    Text(
+                        text = group.heading,
+                        color = LauncherColors.WorkAccent,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                group.items.forEach { item ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(LauncherColors.SurfaceCard)
+                            .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(14.dp))
+                            .let { mod ->
+                                if (!item.url.isNullOrBlank()) mod.clickable { onExternalUrl(item.url) } else mod
+                            }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = LauncherColors.TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            item.source?.let { src ->
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = src,
+                                    color = LauncherColors.HomeAccent,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(sec.title, color = LauncherColors.TextPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (sec.body.isNotBlank()) {
-                        Text(sec.body, color = LauncherColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        if (item.summary.isNotBlank()) {
+                            Text(
+                                text = item.summary,
+                                color = LauncherColors.TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
         }
     }
-}
-
-private data class SimpleJsonSection(val title: String, val body: String, val url: String?)
-
-private fun parseJsonSections(raw: String): List<SimpleJsonSection> {
-    return runCatching {
-        val elem = Json.parseToJsonElement(raw)
-        val array: JsonArray = when {
-            elem is JsonArray -> elem
-            elem is JsonObject && elem["items"] is JsonArray -> elem["items"] as JsonArray
-            elem is JsonObject && elem["sections"] is JsonArray -> elem["sections"] as JsonArray
-            else -> return emptyList()
-        }
-        array.mapNotNull { item ->
-            val obj = item as? JsonObject ?: return@mapNotNull null
-            val title = obj["title"]?.jsonPrimitive?.content ?: obj["heading"]?.jsonPrimitive?.content ?: return@mapNotNull null
-            val body = obj["summary"]?.jsonPrimitive?.content ?: obj["body"]?.jsonPrimitive?.content.orEmpty()
-            val url = obj["url"]?.jsonPrimitive?.content ?: obj["link"]?.jsonPrimitive?.content
-            SimpleJsonSection(title, body, url)
-        }
-    }.getOrDefault(emptyList())
 }

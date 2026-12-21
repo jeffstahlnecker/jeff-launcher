@@ -154,6 +154,17 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onPickWidget = { target -> widgetPickerTarget = target },
+                            onRemoveWidget = { target ->
+                                when (target) {
+                                    WidgetSlotTarget.CALENDAR -> viewModel.clearCalendarWidget { id ->
+                                        widgetHostController.deleteWidgetId(id)
+                                    }
+
+                                    WidgetSlotTarget.WEATHER -> viewModel.clearWeatherWidget { id ->
+                                        widgetHostController.deleteWidgetId(id)
+                                    }
+                                }
+                            },
                             onPickBriefingFile = {
                                 briefingFilePickerLauncher.launch(
                                     arrayOf("text/html", "text/markdown", "text/plain", "application/json", "*/*")

@@ -102,4 +102,20 @@ class ModeEngineTest {
         assertEquals(LauncherMode.WORK, overriddenWork.activeMode)
         assertFalse(overriddenWork.showEndOfWorkPausePrompt)
     }
+
+    @Test
+    fun `multi day custom override holds home mode across workdays until expiry`() {
+        val expiry = at(28, 7, 30) // Next Monday 07:30
+        val override = ManualOverride(
+            mode = LauncherMode.HOME,
+            expiresAtEpochMillis = expiry.toInstant().toEpochMilli()
+        )
+        val wedWorkHours = ModeEngine.resolve(at(23, 11, 0), schedule, override, null, true, false, null)
+        assertEquals(LauncherMode.HOME, wedWorkHours.activeMode)
+        assertEquals(ModeReason.MANUAL_OVERRIDE, wedWorkHours.reason)
+
+        val afterReturn = ModeEngine.resolve(at(28, 7, 30), schedule, override, null, true, false, null)
+        assertEquals(LauncherMode.WORK, afterReturn.activeMode)
+        assertEquals(ModeReason.SCHEDULE_WORK, afterReturn.reason)
+    }
 }

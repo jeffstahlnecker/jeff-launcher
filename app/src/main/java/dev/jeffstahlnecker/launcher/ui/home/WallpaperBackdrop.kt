@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
+import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
 
 @Composable
 fun WallpaperBackdrop(
@@ -43,9 +43,9 @@ fun WallpaperBackdrop(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0x52080C14),
-                                    Color(0x28080C14),
-                                    Color(0x70080C14)
+                                    LauncherColors.WallpaperScrimTop,
+                                    LauncherColors.WallpaperScrimMid,
+                                    LauncherColors.WallpaperScrimBottom
                                 )
                             )
                         )
@@ -55,17 +55,17 @@ fun WallpaperBackdrop(
             val brush = if (activeMode == LauncherMode.WORK) {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF15253A),
-                        Color(0xFF0E1726),
-                        Color(0xFF090D15)
+                        LauncherColors.WorkDefaultTop,
+                        LauncherColors.WorkDefaultMid,
+                        LauncherColors.WorkDefaultBottom
                     )
                 )
             } else {
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF172722),
-                        Color(0xFF101916),
-                        Color(0xFF080C0B)
+                        LauncherColors.HomeDefaultTop,
+                        LauncherColors.HomeDefaultMid,
+                        LauncherColors.HomeDefaultBottom
                     )
                 )
             }
