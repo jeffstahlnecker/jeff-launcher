@@ -1,0 +1,634 @@
+package dev.jeffstahlnecker.launcher.ui.settings
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
+import dev.jeffstahlnecker.launcher.domain.model.AppCategory
+import dev.jeffstahlnecker.launcher.domain.model.BriefingAuthType
+import dev.jeffstahlnecker.launcher.domain.model.BriefingConfig
+import dev.jeffstahlnecker.launcher.domain.model.BriefingSourceType
+import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
+import dev.jeffstahlnecker.launcher.domain.model.PinnedItem
+import dev.jeffstahlnecker.launcher.ui.LauncherUiState
+import dev.jeffstahlnecker.launcher.ui.LauncherViewModel
+import dev.jeffstahlnecker.launcher.ui.TargetPage
+import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
+import dev.jeffstahlnecker.launcher.ui.widgets.WidgetSlotTarget
+import java.util.UUID
+
+@Composable
+fun SettingsScreen(
+    uiState: LauncherUiState,
+    viewModel: LauncherViewModel,
+    isDefaultLauncher: Boolean,
+    onOpenHomeSettings: () -> Unit,
+    onPickWallpaper: (LauncherMode) -> Unit,
+    onPickWidget: (WidgetSlotTarget) -> Unit,
+    onPickBriefingFile: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val prefs = uiState.prefs
+
+    var addAppTarget by remember { mutableStateOf<TargetPage?>(null) }
+    var appPickerQuery by remember { mutableStateOf("") }
+    var showManageExcluded by remember { mutableStateOf(false) }
+
+    var briefingSource by remember(prefs.briefingConfig.sourceType) { mutableStateOf(prefs.briefingConfig.sourceType) }
+    var briefingUrl by remember(prefs.briefingConfig.url) { mutableStateOf(prefs.briefingConfig.url) }
+    var briefingAuth by remember(prefs.briefingConfig.authType) { mutableStateOf(prefs.briefingConfig.authType) }
+    var briefingUsername by remember(prefs.briefingConfig.basicUsername) { mutableStateOf(prefs.briefingConfig.basicUsername) }
+    var briefingSecretDraft by remember { mutableStateOf("") }
+
+    var icsUrlDraft by remember(prefs.vacationConfig.icsUrl) { mutableStateOf(prefs.vacationConfig.icsUrl) }
+    var keywordsDraft by remember(prefs.vacationConfig.keywords) { mutableStateOf(prefs.vacationConfig.keywords.joinToString(", ")) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(LauncherColors.SurfaceModal)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    tint = LauncherColors.TextPrimary
+                )
+            }
+            Text(
+                text = "Launcher Settings",
+                color = LauncherColors.TextPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Default launcher status
+            SettingsSection("Home App") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isDefaultLauncher) "Jeff Launcher is your default Home app" else "Not set as default Home app yet",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Required for one-tap Work Profile pause and pressing Home to return.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenHomeSettings) {
+                        Text(if (isDefaultLauncher) "Change" else "Set")
+                    }
+                }
+            }
+
+            // Work schedule & vacation detection
+            SettingsSection("Work Hours & Vacation") {
+                val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    dayLabels.forEach { (iso, label) ->
+                        val selected = iso in prefs.schedule.workDays
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = prefs.schedule.workDays.toMutableSet()
+                                if (selected) next.remove(iso) else next.add(iso)
+                                viewModel.updateSchedule(prefs.schedule.copy(workDays = next))
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val h = prefs.schedule.workStartMinute / 60
+                            val m = prefs.schedule.workStartMinute % 60
+                            TimePickerDialog(context, { _, hour, min ->
+                                viewModel.updateSchedule(prefs.schedule.copy(workStartMinute = hour * 60 + min))
+                            }, h, m, true).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Start ${ModeEngine.formatTime(prefs.schedule.workStartMinute)}")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val h = prefs.schedule.workEndMinute / 60
+                            val m = prefs.schedule.workEndMinute % 60
+                            TimePickerDialog(context, { _, hour, min ->
+                                viewModel.updateSchedule(prefs.schedule.copy(workEndMinute = hour * 60 + min))
+                            }, h, m, true).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("End ${ModeEngine.formatTime(prefs.schedule.workEndMinute)}")
+                    }
+                }
+
+                HorizontalDivider(color = LauncherColors.GlassBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Vacation detection (stretch)", color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Checks selected personal calendars or an optional ICS URL. Company-managed Outlook may be blocked by IT; manual override always works.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = prefs.vacationConfig.enabled,
+                        onCheckedChange = { viewModel.updateVacationConfig(prefs.vacationConfig.copy(enabled = it)) }
+                    )
+                }
+
+                if (prefs.vacationConfig.enabled) {
+                    if (!uiState.hasCalendarPermission) {
+                        OutlinedButton(onClick = onRequestCalendarPermission) {
+                            Text("Grant Calendar permission (personal profile)")
+                        }
+                    } else if (uiState.deviceCalendars.isNotEmpty()) {
+                        uiState.deviceCalendars.forEach { cal ->
+                            val checked = cal.id in prefs.vacationConfig.selectedCalendarIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val next = prefs.vacationConfig.selectedCalendarIds.toMutableSet()
+                                        if (checked) next.remove(cal.id) else next.add(cal.id)
+                                        viewModel.updateVacationConfig(prefs.vacationConfig.copy(selectedCalendarIds = next))
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = null)
+                                Column {
+                                    Text(cal.displayName, color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
+                                    if (cal.accountName.isNotBlank()) {
+                                        Text(cal.accountName, color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = icsUrlDraft,
+                        onValueChange = { icsUrlDraft = it },
+                        label = { Text("Optional ICS feed URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = keywordsDraft,
+                        onValueChange = { keywordsDraft = it },
+                        label = { Text("Vacation keywords (comma-separated)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val parsedKeywords = keywordsDraft.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            viewModel.updateVacationConfig(
+                                prefs.vacationConfig.copy(
+                                    icsUrl = icsUrlDraft.trim(),
+                                    keywords = parsedKeywords
+                                )
+                            )
+                        }
+                    ) { Text("Save Vacation Settings") }
+                }
+            }
+
+            // Wallpapers
+            SettingsSection("Work & Home Wallpapers") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onPickWallpaper(LauncherMode.WORK) }, modifier = Modifier.weight(1f)) {
+                        Text("Pick Work")
+                    }
+                    OutlinedButton(onClick = { onPickWallpaper(LauncherMode.HOME) }, modifier = Modifier.weight(1f)) {
+                        Text("Pick Home")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (prefs.workWallpaperPath != null) {
+                        TextButton(onClick = { viewModel.clearWallpaper(LauncherMode.WORK) }) { Text("Reset Work") }
+                    }
+                    if (prefs.homeWallpaperPath != null) {
+                        TextButton(onClick = { viewModel.clearWallpaper(LauncherMode.HOME) }) { Text("Reset Home") }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Also sync Android system wallpaper", color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text("Optional. Leave off to keep wallpaper switches instant and local to the launcher.", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = prefs.syncSystemWallpaper,
+                        onCheckedChange = { viewModel.updateSyncSystemWallpaper(it) }
+                    )
+                }
+            }
+
+            // Widgets
+            SettingsSection("Persistent Widgets (Both Pages)") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onPickWidget(WidgetSlotTarget.CALENDAR) }, modifier = Modifier.weight(1f)) {
+                        Text("Pick Dæly / Calendar")
+                    }
+                    OutlinedButton(onClick = { onPickWidget(WidgetSlotTarget.WEATHER) }, modifier = Modifier.weight(1f)) {
+                        Text("Pick Weather")
+                    }
+                }
+                Text("Calendar height: ${prefs.widgetSlots.calendarHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = prefs.widgetSlots.calendarHeightDp.toFloat(),
+                    onValueChange = { viewModel.updateWidgetHeights(it.toInt(), prefs.widgetSlots.weatherHeightDp) },
+                    valueRange = 80f..280f
+                )
+                Text("Weather height: ${prefs.widgetSlots.weatherHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = prefs.widgetSlots.weatherHeightDp.toFloat(),
+                    onValueChange = { viewModel.updateWidgetHeights(prefs.widgetSlots.calendarHeightDp, it.toInt()) },
+                    valueRange = 60f..180f
+                )
+            }
+
+            // Pages, Dock & Custom Shortcuts
+            SettingsSection("Pages, Dock & Custom Shortcuts") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { addAppTarget = TargetPage.WORK }, modifier = Modifier.weight(1f)) { Text("+ Work") }
+                    OutlinedButton(onClick = { addAppTarget = TargetPage.HOME }, modifier = Modifier.weight(1f)) { Text("+ Home") }
+                    OutlinedButton(onClick = { addAppTarget = TargetPage.DOCK }, modifier = Modifier.weight(1f)) { Text("+ Dock") }
+                }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.startEditingShortcut(
+                            PinnedItem.ShortcutSlot(
+                                id = UUID.randomUUID().toString(),
+                                label = "New Shortcut",
+                                url = "",
+                                preferredBrowserPackage = "com.brave.browser"
+                            ),
+                            TargetPage.HOME
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("+ Add URL / PWA Shortcut (opens in Brave)")
+                }
+                Text(
+                    text = "Tip: Long-press any icon on the Work, Home, or Dock grid to reorder, move pages, tag Work/Home, or edit URLs (like Antigravity).",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            // Distraction apps
+            SettingsSection("Distraction Apps & Search Suggestions") {
+                Text(
+                    text = "Excluded (${prefs.excludedFromSuggestions.size}): ${prefs.excludedFromSuggestions.joinToString(", ")}",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(onClick = { showManageExcluded = true }) {
+                    Text("Manage Excluded Apps")
+                }
+            }
+
+            // Personal Briefing (-1 screen)
+            SettingsSection("Personal Briefing (Left Swipe)") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BriefingSourceType.entries.forEach { src ->
+                        FilterChip(
+                            selected = briefingSource == src,
+                            onClick = { briefingSource = src },
+                            label = {
+                                Text(
+                                    when (src) {
+                                        BriefingSourceType.SAMPLE -> "Preview"
+                                        BriefingSourceType.URL -> "URL"
+                                        BriefingSourceType.LOCAL_FILE -> "Local File"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                when (briefingSource) {
+                    BriefingSourceType.SAMPLE -> {
+                        Text(
+                            "Shows the built-in setup preview until you point this screen at Claude's Miniflux briefing URL or local file.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    BriefingSourceType.URL -> {
+                        OutlinedTextField(
+                            value = briefingUrl,
+                            onValueChange = { briefingUrl = it },
+                            label = { Text("Briefing URL (HTML, Markdown, or JSON)") },
+                            placeholder = { Text("http://100.x.y.z:8080/briefing.html") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BriefingAuthType.entries.forEach { auth ->
+                                FilterChip(
+                                    selected = briefingAuth == auth,
+                                    onClick = { briefingAuth = auth },
+                                    label = {
+                                        Text(
+                                            when (auth) {
+                                                BriefingAuthType.NONE -> "No Auth"
+                                                BriefingAuthType.BEARER -> "Bearer"
+                                                BriefingAuthType.BASIC -> "Basic"
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        if (briefingAuth == BriefingAuthType.BASIC) {
+                            OutlinedTextField(
+                                value = briefingUsername,
+                                onValueChange = { briefingUsername = it },
+                                label = { Text("Username") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (briefingAuth != BriefingAuthType.NONE) {
+                            OutlinedTextField(
+                                value = briefingSecretDraft,
+                                onValueChange = { briefingSecretDraft = it },
+                                label = {
+                                    val hint = if (briefingAuth == BriefingAuthType.BEARER) "Bearer Token" else "Password"
+                                    Text(if (uiState.hasSavedBriefingSecret) "$hint (saved in Keystore — leave blank to keep)" else hint)
+                                },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    BriefingSourceType.LOCAL_FILE -> {
+                        OutlinedButton(onClick = onPickBriefingFile, modifier = Modifier.fillMaxWidth()) {
+                            Text("Pick HTML / Markdown / JSON File")
+                        }
+                        if (prefs.briefingConfig.localFileUri.isNotBlank()) {
+                            Text(
+                                text = "Selected: ${prefs.briefingConfig.localFileUri}",
+                                color = LauncherColors.TextSecondary,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        viewModel.saveBriefingConfig(
+                            config = BriefingConfig(
+                                sourceType = briefingSource,
+                                url = briefingUrl.trim(),
+                                localFileUri = prefs.briefingConfig.localFileUri,
+                                authType = briefingAuth,
+                                basicUsername = briefingUsername.trim()
+                            ),
+                            newSecret = briefingSecretDraft.ifEmpty { null },
+                            clearSecret = briefingAuth == BriefingAuthType.NONE
+                        )
+                        briefingSecretDraft = ""
+                    }) {
+                        Text("Save & Refresh")
+                    }
+                }
+            }
+
+            // S26 Ultra Edge Panel Safe Zone
+            SettingsSection("Samsung S26 Ultra Ergonomics") {
+                Text(
+                    text = "Right-edge safe zone for Samsung Edge Panel: ${prefs.edgeSafeZoneDp} dp",
+                    color = LauncherColors.TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Horizontal launcher swipes never capture touches inside this right-edge strip, so Samsung Edge Panel split-screen and S Pen Air Command stay unaffected.",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Slider(
+                    value = prefs.edgeSafeZoneDp.toFloat(),
+                    onValueChange = { viewModel.updateEdgeSafeZone(it.toInt()) },
+                    valueRange = 16f..56f
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+
+    // Add App to Page dialog
+    addAppTarget?.let { target ->
+        val filtered = uiState.installedApps.filter {
+            val q = appPickerQuery.trim().lowercase()
+            q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        }
+        AlertDialog(
+            onDismissRequest = { addAppTarget = null; appPickerQuery = "" },
+            containerColor = LauncherColors.SurfaceModal,
+            title = { Text("Add app to ${target.name.lowercase()}", color = LauncherColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = appPickerQuery,
+                        onValueChange = { appPickerQuery = it },
+                        placeholder = { Text("Filter apps…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Column(
+                        modifier = Modifier
+                            .height(280.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        filtered.forEach { app ->
+                            val isWork = viewModel.isWorkApp(app)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        viewModel.addItemToPage(target, PinnedItem.AppSlot(app.key.serialized()))
+                                        if (target == TargetPage.WORK && !app.isWorkProfile) {
+                                            viewModel.setAppCategoryOverride(app.key, AppCategory.WORK)
+                                        }
+                                        addAppTarget = null
+                                        appPickerQuery = ""
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(app.label, color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                if (isWork) {
+                                    Text("Work", color = LauncherColors.WorkAccent, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { addAppTarget = null; appPickerQuery = "" }) { Text("Close") }
+            }
+        )
+    }
+
+    // Manage Excluded Apps dialog
+    if (showManageExcluded) {
+        AlertDialog(
+            onDismissRequest = { showManageExcluded = false },
+            containerColor = LauncherColors.SurfaceModal,
+            title = { Text("Exclude from Search Suggestions", color = LauncherColors.TextPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .height(320.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    uiState.installedApps.forEach { app ->
+                        val excluded = prefs.excludedFromSuggestions.contains(app.packageName) ||
+                            prefs.excludedFromSuggestions.contains(app.key.serialized())
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.toggleExcludedFromSuggestions(app.packageName) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = excluded, onCheckedChange = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column {
+                                Text(app.label, color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(app.packageName, color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showManageExcluded = false }) { Text("Done") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(LauncherColors.SurfaceCard)
+            .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = title,
+            color = LauncherColors.WorkAccent,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+        content()
+    }
+}
