@@ -1,6 +1,7 @@
 package dev.jeffstahlnecker.launcher.data.agent
 
 import android.app.Notification
+import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.jeffstahlnecker.launcher.domain.agent.AgentIslandEngine
@@ -10,9 +11,9 @@ import dev.jeffstahlnecker.launcher.domain.model.AgentSessionStatus
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 
 /**
- * Strictly read-only NotificationListenerService mirroring Claude Android and Antigravity Web
- * (Brave/Chrome/Samsung Internet/WebAPK) or Antigravity Mobile notifications into Agent Island.
- * Never cancels, snoozes, or mutes notifications.
+ * Strictly read-only NotificationListenerService mirroring Claude Android/Web and Antigravity
+ * Web (Brave/Chrome/Samsung Internet/Firefox/Edge/WebAPK) or Mobile notifications across Personal
+ * and Work profiles into Agent Island. Never cancels, snoozes, or mutes notifications.
  */
 class AgentNotificationListenerService : NotificationListenerService() {
 
@@ -48,13 +49,30 @@ class AgentNotificationListenerService : NotificationListenerService() {
         val extras = notification.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+        val textLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+            ?.joinToString("\n")
         val body = bigText?.takeIf { it.isNotEmpty() }
+            ?: textLines?.takeIf { it.isNotEmpty() }
             ?: extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        val infoText = extras?.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim().orEmpty()
+        val notifTag = sbn.tag.orEmpty()
+        val isWorkProfile = sbn.user != Process.myUserHandle()
+        val isOngoingOrProgress = ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) ||
+            (extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0) > 0 ||
+            (extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) == true)
 
         if (title.isBlank() && body.isBlank()) return
 
-        val match = AgentIslandEngine.classifyNotification(sbn.packageName, title, subText) ?: return
+        val match = AgentIslandEngine.classifyNotification(
+            packageName = sbn.packageName,
+            title = title,
+            subText = subText,
+            notificationTag = notifTag,
+            infoText = infoText,
+            isWorkProfile = isWorkProfile
+        ) ?: return
         val provider = match.provider
 
         val actions = notification.actions.orEmpty()
@@ -68,36 +86,29 @@ class AgentNotificationListenerService : NotificationListenerService() {
         }
         val replyAction = actions.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
 
-        val combinedLower = "$title $body".lowercase()
-        val (status, kind, shortLabel) = when {
-            approveAction != null ||
-                combinedLower.contains("needs approval") ||
-                combinedLower.contains("approval needed") ||
-                combinedLower.contains("permission") ->
-                Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.APPROVAL, "Approve")
+        val (status, kind, shortLabel) = AgentIslandEngine.classifyNotificationState(
+            title = title,
+            body = body,
+            hasApproveAction = approveAction != null,
+            hasReplyAction = replyAction != null,
+            isOngoingOrProgress = isOngoingOrProgress
+        )
 
-            replyAction != null ||
-                combinedLower.contains("needs your input") ||
-                combinedLower.contains("waiting for you") ||
-                combinedLower.contains("question") ->
-                Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.QUESTION, "Reply")
-
-            combinedLower.contains("failed") || combinedLower.contains("error") ->
-                Triple(AgentSessionStatus.ERROR, AgentPromptKind.ERROR, "Failed")
-
-            else ->
-                Triple(AgentSessionStatus.DONE, AgentPromptKind.NEXT_STEPS, "Update")
-        }
-
-        val repoLabel = subText.ifBlank {
-            title.removePrefix("Claude Code — ")
-                .removePrefix("Claude — ")
-                .removePrefix("Antigravity — ")
-                .takeIf { it.isNotBlank() }
-                ?: provider.displayName
+        val cleanedTitle = title
+            .removePrefix("Claude Code — ")
+            .removePrefix("Claude — ")
+            .removePrefix("Antigravity — ")
+            .trim()
+        val subTextLooksLikeDomain = subText.contains(".") && !subText.contains(" ")
+        val repoLabel = when {
+            subTextLooksLikeDomain && cleanedTitle.isNotBlank() -> cleanedTitle
+            subText.isNotBlank() && !subTextLooksLikeDomain -> subText
+            cleanedTitle.isNotBlank() -> cleanedTitle
+            subText.isNotBlank() -> subText
+            else -> provider.displayName
         }.take(28)
 
-        val nextSteps = if (status == AgentSessionStatus.DONE) {
+        val nextSteps = if (status == AgentSessionStatus.DONE || status == AgentSessionStatus.NEEDS_YOU) {
             AgentIslandEngine.extractNextStepsFromText(body)
         } else {
             emptyList()
@@ -107,7 +118,7 @@ class AgentNotificationListenerService : NotificationListenerService() {
             id = "notif:${sbn.key}",
             provider = provider,
             repo = repoLabel,
-            tag = AppCategory.HOME,
+            tag = if (isWorkProfile) AppCategory.WORK else AppCategory.HOME,
             source = match.sourceLabel,
             model = "",
             updatedAtEpochMillis = sbn.postTime,

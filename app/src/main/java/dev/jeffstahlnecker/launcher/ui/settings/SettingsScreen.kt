@@ -117,7 +117,7 @@ fun SettingsScreen(
     var islandAgyWebUrl by remember(prefs.agentIslandConfig.antigravityWebUrl) { mutableStateOf(prefs.agentIslandConfig.antigravityWebUrl) }
     var islandUseBearer by remember(prefs.agentIslandConfig.useRelayBearerAuth) { mutableStateOf(prefs.agentIslandConfig.useRelayBearerAuth) }
     var islandSecretDraft by remember { mutableStateOf("") }
-    var showRelayAdvanced by remember { mutableStateOf(prefs.agentIslandConfig.relayUrl.isBlank()) }
+    var showRelayAdvanced by remember { mutableStateOf(prefs.agentIslandConfig.relayUrl.isNotBlank()) }
 
     var icsUrlDraft by remember(prefs.vacationConfig.icsUrl) { mutableStateOf(prefs.vacationConfig.icsUrl) }
     var keywordsDraft by remember(prefs.vacationConfig.keywords) { mutableStateOf(prefs.vacationConfig.keywords.joinToString(", ")) }
@@ -662,7 +662,10 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = islandEnabled,
-                        onCheckedChange = { islandEnabled = it }
+                        onCheckedChange = { enabled ->
+                            islandEnabled = enabled
+                            viewModel.updateAgentIslandQuickConfig { it.copy(enabled = enabled) }
+                        }
                     )
                 }
 
@@ -679,7 +682,10 @@ fun SettingsScreen(
                     ).forEach { (placement, label) ->
                         FilterChip(
                             selected = islandPlacement == placement,
-                            onClick = { islandPlacement = placement },
+                            onClick = {
+                                islandPlacement = placement
+                                viewModel.updateAgentIslandQuickConfig { it.copy(placement = placement) }
+                            },
                             label = { Text(label) }
                         )
                     }
@@ -704,8 +710,60 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = islandMatchMode,
-                        onCheckedChange = { islandMatchMode = it }
+                        onCheckedChange = { matchMode ->
+                            islandMatchMode = matchMode
+                            viewModel.updateAgentIslandQuickConfig { it.copy(matchActiveMode = matchMode) }
+                        }
                     )
+                }
+
+                HorizontalDivider(color = LauncherColors.GlassBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Cloud & App Notifications (No extra device)",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (uiState.hasNotificationAccess) {
+                                "Connected (read-only). Listening for Antigravity Web, Claude Web & Claude app across Personal and Work profiles."
+                            } else {
+                                "Read-only. Enable site notifications in Chrome/Brave for antigravity.google & claude.ai, plus the Claude app. Never mutes or dismisses."
+                            },
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = islandNotifMirror,
+                        onCheckedChange = { mirror ->
+                            islandNotifMirror = mirror
+                            viewModel.updateAgentIslandQuickConfig { it.copy(notificationMirrorEnabled = mirror) }
+                        }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onOpenNotificationSettings,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (uiState.hasNotificationAccess) "Notification Access ✓"
+                            else "Enable Notification Access"
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.previewAgentIsland() }
+                    ) {
+                        Text("Preview Island")
+                    }
                 }
 
                 HorizontalDivider(color = LauncherColors.GlassBorder)
@@ -721,13 +779,17 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Hook Relay (Primary — Antigravity + Claude Code)",
+                            text = "Hook Relay (Optional — Local CLI / Server)",
                             color = LauncherColors.TextPrimary,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = if (islandRelayUrl.isNotBlank()) islandRelayUrl else "Tap to configure Relay & Antigravity Web URL",
+                            text = if (islandRelayUrl.isNotBlank()) {
+                                islandRelayUrl
+                            } else {
+                                "Optional — only needed for local Claude Code / CLI hooks on a Mac or server"
+                            },
                             color = LauncherColors.TextSecondary,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -839,44 +901,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-
-                HorizontalDivider(color = LauncherColors.GlassBorder)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mirror Claude app & Antigravity Web notifications",
-                            color = LauncherColors.TextPrimary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            text = if (uiState.hasNotificationAccess) {
-                                "Notification access granted (read-only)."
-                            } else {
-                                "Read-only. Mirrors Claude Android and Brave/Chrome Antigravity web notifications — never mutes or dismisses."
-                            },
-                            color = LauncherColors.TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = islandNotifMirror,
-                        onCheckedChange = { islandNotifMirror = it }
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenNotificationSettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        if (uiState.hasNotificationAccess) "Manage Notification Access"
-                        else "Enable Notification Access"
-                    )
                 }
             }
 

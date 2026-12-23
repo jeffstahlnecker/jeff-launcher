@@ -26,11 +26,13 @@ import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
 import dev.jeffstahlnecker.launcher.domain.mode.ModeResolution
 import dev.jeffstahlnecker.launcher.domain.model.AgentIslandConfig
 import dev.jeffstahlnecker.launcher.domain.model.AgentPromptKind
+import dev.jeffstahlnecker.launcher.domain.model.AgentProvider
 import dev.jeffstahlnecker.launcher.domain.model.AgentSession
 import dev.jeffstahlnecker.launcher.domain.model.AgentSessionStatus
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 import dev.jeffstahlnecker.launcher.domain.model.AppKey
 import dev.jeffstahlnecker.launcher.domain.model.BriefingAuthType
+import dev.jeffstahlnecker.launcher.domain.model.BriefingBrowserTarget
 import dev.jeffstahlnecker.launcher.domain.model.BriefingConfig
 import dev.jeffstahlnecker.launcher.domain.model.BriefingSourceType
 import dev.jeffstahlnecker.launcher.domain.model.InstalledApp
@@ -696,6 +698,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         agentPollJob = null
     }
 
+    fun updateAgentIslandQuickConfig(transform: (AgentIslandConfig) -> AgentIslandConfig) {
+        viewModelScope.launch {
+            preferences.update { state ->
+                state.copy(agentIslandConfig = transform(state.agentIslandConfig))
+            }
+        }
+    }
+
+    fun previewAgentIsland() {
+        AgentNotificationMirror.injectPreviewSample()
+        _messages.tryEmit("Sample cloud cards added — return Home to preview Agent Island")
+    }
+
     fun saveAgentIslandConfig(config: AgentIslandConfig, newSecret: String?, clearSecret: Boolean) {
         viewModelScope.launch {
             if (clearSecret) {
@@ -929,10 +944,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             is AgentOpenTarget.WebUrl -> {
-                val preferredBrowser = antigravityShortcut?.preferredBrowserPackage?.takeIf { it.isNotBlank() }
-                    ?: "com.brave.browser"
-                appRepository.openExternalUrl(target.url, preferredBrowserPackage = preferredBrowser)
-                    .onFailure { _messages.tryEmit(it.message ?: "Could not open link") }
+                if (session.provider == AgentProvider.CLAUDE && session.tag == AppCategory.WORK) {
+                    appRepository.openUrlForBriefing(target.url, BriefingBrowserTarget.WORK_CHROME)
+                        .onSuccess { outcome ->
+                            if (outcome == BrowserLaunchResult.OPENED_WORK_CHROME_WITH_COPIED_URL) {
+                                _messages.tryEmit("Opened Work Chrome — link copied to paste")
+                            }
+                        }
+                        .onFailure { _messages.tryEmit(it.message ?: "Could not open link") }
+                } else {
+                    val preferredBrowser = antigravityShortcut?.preferredBrowserPackage?.takeIf { it.isNotBlank() }
+                        ?: "com.brave.browser"
+                    appRepository.openExternalUrl(target.url, preferredBrowserPackage = preferredBrowser)
+                        .onFailure { _messages.tryEmit(it.message ?: "Could not open link") }
+                }
             }
 
             AgentOpenTarget.NotificationIntent -> Unit

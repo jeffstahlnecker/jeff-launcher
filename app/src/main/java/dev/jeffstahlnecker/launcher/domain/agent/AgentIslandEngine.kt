@@ -36,7 +36,12 @@ object AgentIslandEngine {
     private val BROWSER_PACKAGES = setOf(
         "com.brave.browser",
         "com.android.chrome",
-        "com.sec.android.app.sbrowser"
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "com.sec.android.app.sbrowser",
+        "org.mozilla.firefox",
+        "com.microsoft.emmx"
     )
 
     private val lenientJson = Json {
@@ -47,24 +52,92 @@ object AgentIslandEngine {
     private val numberedRegex = Regex("""^\s*\d+[.)]\s+(.+)$""")
     private val bulletRegex = Regex("""^\s*[-*•]\s+(.+)$""")
 
-    fun classifyNotification(packageName: String, title: String, subText: String): NotificationMatch? = when {
-        packageName == AgentProvider.ANTIGRAVITY.defaultPackageName ->
-            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Mobile")
+    fun classifyNotification(
+        packageName: String,
+        title: String,
+        subText: String,
+        notificationTag: String = "",
+        infoText: String = "",
+        isWorkProfile: Boolean = false
+    ): NotificationMatch? {
+        val workSuffix = if (isWorkProfile) " · Work" else ""
+        return when {
+            packageName == AgentProvider.ANTIGRAVITY.defaultPackageName ->
+                NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Mobile$workSuffix")
 
-        packageName == AgentProvider.CLAUDE.defaultPackageName ->
-            NotificationMatch(AgentProvider.CLAUDE, "Claude Mobile")
+            packageName == AgentProvider.CLAUDE.defaultPackageName ->
+                NotificationMatch(AgentProvider.CLAUDE, "Claude Mobile$workSuffix")
 
-        packageName in BROWSER_PACKAGES || packageName.startsWith("org.chromium.webapk") -> {
-            if (subText.contains("antigravity", ignoreCase = true) ||
-                title.contains("antigravity", ignoreCase = true)
-            ) {
-                NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web")
-            } else {
-                null
+            packageName in BROWSER_PACKAGES || packageName.startsWith("org.chromium.webapk") -> {
+                val originMeta = "$subText $notificationTag $infoText"
+                if (originMeta.contains("antigravity", ignoreCase = true) ||
+                    title.contains("antigravity", ignoreCase = true)
+                ) {
+                    NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web$workSuffix")
+                } else {
+                    val hasClaudeOrigin = originMeta.contains("claude.ai", ignoreCase = true) ||
+                        originMeta.contains("anthropic.com", ignoreCase = true) ||
+                        originMeta.contains("claude", ignoreCase = true)
+                    val trimmedTitle = title.trim().lowercase()
+                    val hasClaudeTitlePrefix = trimmedTitle == "claude" ||
+                        trimmedTitle.startsWith("claude ") ||
+                        trimmedTitle.startsWith("claude:") ||
+                        trimmedTitle.startsWith("claude—") ||
+                        trimmedTitle.startsWith("claude -") ||
+                        trimmedTitle.startsWith("claude —")
+                    val hasForeignOrigin = subText.isNotBlank() && !hasClaudeOrigin
+                    if (hasClaudeOrigin || (hasClaudeTitlePrefix && !hasForeignOrigin)) {
+                        NotificationMatch(AgentProvider.CLAUDE, "Claude Web$workSuffix")
+                    } else {
+                        null
+                    }
+                }
             }
-        }
 
-        else -> null
+            else -> null
+        }
+    }
+
+    fun classifyNotificationState(
+        title: String,
+        body: String,
+        hasApproveAction: Boolean,
+        hasReplyAction: Boolean,
+        isOngoingOrProgress: Boolean
+    ): Triple<AgentSessionStatus, AgentPromptKind, String> {
+        val combinedLower = "$title $body".lowercase()
+        return when {
+            hasApproveAction ||
+                combinedLower.contains("needs approval") ||
+                combinedLower.contains("approval needed") ||
+                combinedLower.contains("waiting for approval") ||
+                combinedLower.contains("needs your approval") ||
+                combinedLower.contains("permission") ||
+                combinedLower.contains("wants to run") ->
+                Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.APPROVAL, "Approve")
+
+            hasReplyAction ||
+                combinedLower.contains("needs your input") ||
+                combinedLower.contains("waiting for you") ||
+                combinedLower.contains("waiting for input") ||
+                combinedLower.contains("input needed") ||
+                combinedLower.contains("question") ||
+                combinedLower.contains("reply") ->
+                Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.QUESTION, "Reply")
+
+            combinedLower.contains("failed") || combinedLower.contains("error") ->
+                Triple(AgentSessionStatus.ERROR, AgentPromptKind.ERROR, "Failed")
+
+            isOngoingOrProgress ||
+                combinedLower.contains("running") ||
+                combinedLower.contains("in progress") ||
+                combinedLower.contains("thinking") ||
+                combinedLower.contains("working on") ->
+                Triple(AgentSessionStatus.RUNNING, AgentPromptKind.RUNNING, "Running")
+
+            else ->
+                Triple(AgentSessionStatus.DONE, AgentPromptKind.NEXT_STEPS, "Update")
+        }
     }
 
     fun resolveOpenTarget(

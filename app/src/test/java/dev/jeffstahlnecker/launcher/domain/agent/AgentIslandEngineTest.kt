@@ -339,5 +339,85 @@ class AgentIslandEngineTest {
             null,
             AgentIslandEngine.classifyNotification("com.android.chrome", "Download complete", "github.com")
         )
+        assertEquals(
+            null,
+            AgentIslandEngine.classifyNotification("com.android.chrome", "New Claude benchmark", "heise.de")
+        )
+    }
+
+    @Test
+    fun classifyNotificationSupportsClaudeWebWorkChromeAndChromiumPushTags() {
+        assertEquals(
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Web · Work"),
+            AgentIslandEngine.classifyNotification(
+                packageName = "com.android.chrome",
+                title = "Summary ready",
+                subText = "claude.ai",
+                isWorkProfile = true
+            )
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.ANTIGRAVITY, "AGY Web"),
+            AgentIslandEngine.classifyNotification(
+                packageName = "com.brave.browser",
+                title = "Jeff Launcher",
+                subText = "",
+                notificationTag = "p#https://antigravity.google#conv-123"
+            )
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Web"),
+            AgentIslandEngine.classifyNotification(
+                packageName = "com.android.chrome",
+                title = "Your task finished",
+                subText = "",
+                notificationTag = "p#https://claude.ai#chat-9"
+            )
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Web"),
+            AgentIslandEngine.classifyNotification(
+                packageName = "com.android.chrome",
+                title = "Claude — Ready",
+                subText = ""
+            )
+        )
+        assertEquals(
+            NotificationMatch(AgentProvider.CLAUDE, "Claude Mobile · Work"),
+            AgentIslandEngine.classifyNotification(
+                packageName = "com.anthropic.claude",
+                title = "Draft updated",
+                subText = "",
+                isWorkProfile = true
+            )
+        )
+    }
+
+    @Test
+    fun classifyNotificationStateMapsApprovalQuestionErrorRunningAndDone() {
+        assertEquals(
+            Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.APPROVAL, "Approve"),
+            AgentIslandEngine.classifyNotificationState("Agent", "Waiting for approval", false, false, false)
+        )
+        assertEquals(
+            Triple(AgentSessionStatus.NEEDS_YOU, AgentPromptKind.QUESTION, "Reply"),
+            AgentIslandEngine.classifyNotificationState("Claude", "Input needed to continue", false, false, false)
+        )
+        assertEquals(
+            Triple(AgentSessionStatus.ERROR, AgentPromptKind.ERROR, "Failed"),
+            AgentIslandEngine.classifyNotificationState("Build", "Task failed with exit 1", false, false, false)
+        )
+        assertEquals(
+            Triple(AgentSessionStatus.RUNNING, AgentPromptKind.RUNNING, "Running"),
+            AgentIslandEngine.classifyNotificationState("Agent", "Step 2 of 4", false, false, true)
+        )
+        assertEquals(
+            Triple(AgentSessionStatus.RUNNING, AgentPromptKind.RUNNING, "Running"),
+            AgentIslandEngine.classifyNotificationState("Claude", "Thinking...", false, false, false)
+        )
+        assertEquals(
+            Triple(AgentSessionStatus.DONE, AgentPromptKind.NEXT_STEPS, "Update"),
+            AgentIslandEngine.classifyNotificationState("Antigravity", "Summary complete", false, false, false)
+        )
     }
 }
