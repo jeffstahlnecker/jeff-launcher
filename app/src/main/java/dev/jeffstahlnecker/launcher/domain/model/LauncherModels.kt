@@ -104,8 +104,17 @@ enum class BriefingAuthType {
 @Serializable
 enum class BriefingSourceType {
     SAMPLE,
+    LIVE_WEB,
     URL,
     LOCAL_FILE
+}
+
+@Serializable
+enum class BriefingBrowserTarget {
+    WORK_CHROME,
+    CHROME,
+    BRAVE,
+    SYSTEM_CHOOSER
 }
 
 /**
@@ -119,7 +128,8 @@ data class BriefingConfig(
     val localFileUri: String = "",
     val authType: BriefingAuthType = BriefingAuthType.NONE,
     val basicUsername: String = "",
-    val allowHtmlJavaScript: Boolean = true
+    val allowHtmlJavaScript: Boolean = true,
+    val browserTarget: BriefingBrowserTarget = BriefingBrowserTarget.WORK_CHROME
 )
 
 @Serializable

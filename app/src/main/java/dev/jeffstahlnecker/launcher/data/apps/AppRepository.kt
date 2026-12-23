@@ -1,13 +1,18 @@
 package dev.jeffstahlnecker.launcher.data.apps
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -16,7 +21,9 @@ import android.os.UserManager
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.jeffstahlnecker.launcher.data.briefing.BriefingUrlRouter
 import dev.jeffstahlnecker.launcher.domain.model.AppKey
+import dev.jeffstahlnecker.launcher.domain.model.BriefingBrowserTarget
 import dev.jeffstahlnecker.launcher.domain.model.InstalledApp
 import dev.jeffstahlnecker.launcher.domain.model.PinnedItem
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +31,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+
+enum class BrowserLaunchResult {
+    OPENED_DIRECT,
+    OPENED_CHOOSER,
+    OPENED_WORK_CHROME_WITH_COPIED_URL
+}
 
 class AppRepository(private val context: Context) {
 
@@ -232,6 +245,97 @@ class AppRepository(private val context: Context) {
                 preferredBrowserPackage = preferredBrowserPackage
             )
         )
+    }
+
+    fun openUrlForBriefing(url: String, target: BriefingBrowserTarget): Result<BrowserLaunchResult> {
+        val normalized = BriefingUrlRouter.normalizeUrl(url)
+        if (normalized.isBlank()) {
+            return Result.failure(IllegalArgumentException("No briefing URL configured yet"))
+        }
+        val uri = Uri.parse(normalized)
+        fun baseViewIntent() = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        return when (target) {
+            BriefingBrowserTarget.BRAVE -> {
+                openExternalUrl(normalized, "com.brave.browser").map { BrowserLaunchResult.OPENED_DIRECT }
+            }
+
+            BriefingBrowserTarget.CHROME -> {
+                openExternalUrl(normalized, "com.android.chrome").map { BrowserLaunchResult.OPENED_DIRECT }
+            }
+
+            BriefingBrowserTarget.SYSTEM_CHOOSER -> {
+                runCatching {
+                    val chooser = Intent.createChooser(
+                        Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE),
+                        "Open briefing with"
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(chooser)
+                    BrowserLaunchResult.OPENED_CHOOSER
+                }
+            }
+
+            BriefingBrowserTarget.WORK_CHROME -> {
+                if (hasWorkProfile.value && isWorkProfilePausedNow()) {
+                    return Result.failure(
+                        IllegalStateException("Work profile is paused — resume Work mode to open in Work Chrome")
+                    )
+                }
+                val forwarder = queryBrowsableActivities(baseViewIntent())
+                    .firstOrNull { it.isCrossProfileIntentForwarderActivity() }
+                if (forwarder?.activityInfo != null) {
+                    val directForward = runCatching {
+                        val intent = baseViewIntent().apply {
+                            component = ComponentName(
+                                forwarder.activityInfo.packageName,
+                                forwarder.activityInfo.name
+                            )
+                        }
+                        context.startActivity(intent)
+                        BrowserLaunchResult.OPENED_DIRECT
+                    }
+                    if (directForward.isSuccess) return directForward
+
+                    val chooserForward = runCatching {
+                        val chooser = Intent.createChooser(
+                            Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE),
+                            "Open in Work Chrome"
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(chooser)
+                        BrowserLaunchResult.OPENED_CHOOSER
+                    }
+                    if (chooserForward.isSuccess) return chooserForward
+                }
+
+                val workChrome = _appsFlow.value.firstOrNull {
+                    it.isWorkProfile && it.packageName == "com.android.chrome"
+                }
+                if (workChrome != null) {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Briefing URL", normalized))
+                    launchApp(workChrome.key).map { BrowserLaunchResult.OPENED_WORK_CHROME_WITH_COPIED_URL }
+                } else {
+                    openExternalUrl(normalized, "com.android.chrome").map { BrowserLaunchResult.OPENED_DIRECT }
+                }
+            }
+        }
+    }
+
+    private fun queryBrowsableActivities(intent: Intent): List<ResolveInfo> {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+        }.getOrDefault(emptyList())
     }
 
     fun openAppInfo(appKey: AppKey): Result<Unit> {

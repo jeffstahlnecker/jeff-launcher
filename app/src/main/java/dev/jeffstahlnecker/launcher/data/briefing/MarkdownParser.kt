@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 enum class BriefingFormat {
     HTML,
     JSON,
-    MARKDOWN
+    MARKDOWN,
+    LIVE_URL
 }
 
 sealed interface BriefingSpan {

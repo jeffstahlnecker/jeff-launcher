@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import dev.jeffstahlnecker.launcher.data.agent.AgentNotificationMirror
 import dev.jeffstahlnecker.launcher.data.agent.AgentRelayRepository
 import dev.jeffstahlnecker.launcher.data.apps.AppRepository
+import dev.jeffstahlnecker.launcher.data.apps.BrowserLaunchResult
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingRepository
 import dev.jeffstahlnecker.launcher.data.briefing.CachedBriefing
 import dev.jeffstahlnecker.launcher.data.calendar.DeviceCalendarInfo
@@ -389,6 +390,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         appRepository.openExternalUrl(url).onFailure {
             _messages.tryEmit(it.message ?: "Could not open link")
         }
+    }
+
+    fun openBriefingInBrowser(url: String) {
+        val target = _uiState.value.prefs.briefingConfig.browserTarget
+        appRepository.openUrlForBriefing(url, target)
+            .onSuccess { outcome ->
+                if (outcome == BrowserLaunchResult.OPENED_WORK_CHROME_WITH_COPIED_URL) {
+                    _messages.tryEmit("Opened Work Chrome — briefing URL copied to paste")
+                }
+            }
+            .onFailure {
+                _messages.tryEmit(it.message ?: "Could not open briefing")
+            }
     }
 
     fun openAppInfo(appKey: AppKey) {

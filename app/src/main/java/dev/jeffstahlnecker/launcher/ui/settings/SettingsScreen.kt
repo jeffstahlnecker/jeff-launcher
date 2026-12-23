@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ import dev.jeffstahlnecker.launcher.domain.model.AgentIslandConfig
 import dev.jeffstahlnecker.launcher.domain.model.AgentIslandPlacement
 import dev.jeffstahlnecker.launcher.domain.model.AppCategory
 import dev.jeffstahlnecker.launcher.domain.model.BriefingAuthType
+import dev.jeffstahlnecker.launcher.domain.model.BriefingBrowserTarget
 import dev.jeffstahlnecker.launcher.domain.model.BriefingConfig
 import dev.jeffstahlnecker.launcher.domain.model.BriefingSourceType
 import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
@@ -104,6 +106,7 @@ fun SettingsScreen(
     var briefingAuth by remember(prefs.briefingConfig.authType) { mutableStateOf(prefs.briefingConfig.authType) }
     var briefingUsername by remember(prefs.briefingConfig.basicUsername) { mutableStateOf(prefs.briefingConfig.basicUsername) }
     var briefingAllowJs by remember(prefs.briefingConfig.allowHtmlJavaScript) { mutableStateOf(prefs.briefingConfig.allowHtmlJavaScript) }
+    var briefingBrowser by remember(prefs.briefingConfig.browserTarget) { mutableStateOf(prefs.briefingConfig.browserTarget) }
     var briefingSecretDraft by remember { mutableStateOf("") }
 
     var islandEnabled by remember(prefs.agentIslandConfig.enabled) { mutableStateOf(prefs.agentIslandConfig.enabled) }
@@ -446,7 +449,10 @@ fun SettingsScreen(
 
             // Personal Briefing (-1 screen)
             SettingsSection("Personal Briefing (Left Swipe)") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     BriefingSourceType.entries.forEach { src ->
                         FilterChip(
                             selected = briefingSource == src,
@@ -455,7 +461,8 @@ fun SettingsScreen(
                                 Text(
                                     when (src) {
                                         BriefingSourceType.SAMPLE -> "Preview"
-                                        BriefingSourceType.URL -> "URL"
+                                        BriefingSourceType.LIVE_WEB -> "Live Web"
+                                        BriefingSourceType.URL -> "Static URL"
                                         BriefingSourceType.LOCAL_FILE -> "Local File"
                                     }
                                 )
@@ -467,7 +474,23 @@ fun SettingsScreen(
                 when (briefingSource) {
                     BriefingSourceType.SAMPLE -> {
                         Text(
-                            "Shows the built-in setup preview until you point this screen at Claude's Miniflux briefing URL or local file.",
+                            "Shows the built-in setup preview until you point this screen at a live Claude artifact, self-hosted URL, or local file.",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    BriefingSourceType.LIVE_WEB -> {
+                        OutlinedTextField(
+                            value = briefingUrl,
+                            onValueChange = { briefingUrl = it },
+                            label = { Text("Briefing Web URL (Claude / Web App)") },
+                            placeholder = { Text("https://claude.ai/artifacts/...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Renders live with persistent cookies & DOM storage so you can sign in once on the Briefing screen. If company MDM requires Work Chrome, tap Work Chrome at the top of the Briefing panel.",
                             color = LauncherColors.TextSecondary,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -537,7 +560,41 @@ fun SettingsScreen(
                     }
                 }
 
-                if (briefingSource != BriefingSourceType.SAMPLE) {
+                if (briefingSource == BriefingSourceType.LIVE_WEB || briefingSource == BriefingSourceType.URL) {
+                    Text(
+                        text = "Open briefing in",
+                        color = LauncherColors.TextPrimary,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BriefingBrowserTarget.entries.forEach { target ->
+                            FilterChip(
+                                selected = briefingBrowser == target,
+                                onClick = { briefingBrowser = target },
+                                label = {
+                                    Text(
+                                        when (target) {
+                                            BriefingBrowserTarget.WORK_CHROME -> "Work Chrome"
+                                            BriefingBrowserTarget.CHROME -> "Chrome"
+                                            BriefingBrowserTarget.BRAVE -> "Brave"
+                                            BriefingBrowserTarget.SYSTEM_CHOOSER -> "Ask"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Work Chrome targets your Work Profile Chrome session for Claude. External news links inside briefings continue opening in Brave.",
+                        color = LauncherColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                if (briefingSource == BriefingSourceType.URL || briefingSource == BriefingSourceType.LOCAL_FILE) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -550,7 +607,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
-                                text = "Needed for interactive Claude artifacts. File/content access stays disabled.",
+                                text = "Needed for interactive HTML artifacts. File/content access stays disabled.",
                                 color = LauncherColors.TextSecondary,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -571,10 +628,11 @@ fun SettingsScreen(
                                 localFileUri = prefs.briefingConfig.localFileUri,
                                 authType = briefingAuth,
                                 basicUsername = briefingUsername.trim(),
-                                allowHtmlJavaScript = briefingAllowJs
+                                allowHtmlJavaScript = briefingAllowJs,
+                                browserTarget = briefingBrowser
                             ),
                             newSecret = briefingSecretDraft.ifEmpty { null },
-                            clearSecret = briefingAuth == BriefingAuthType.NONE
+                            clearSecret = briefingSource == BriefingSourceType.URL && briefingAuth == BriefingAuthType.NONE
                         )
                         briefingSecretDraft = ""
                     }) {

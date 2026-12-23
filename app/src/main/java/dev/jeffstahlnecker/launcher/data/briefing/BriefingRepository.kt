@@ -58,10 +58,17 @@ class BriefingRepository(
                 Result.success(sampleBriefing())
             }
 
+            BriefingSourceType.LIVE_WEB -> {
+                resolveLiveWeb(config.url)
+            }
+
             BriefingSourceType.URL -> {
                 val rawUrl = config.url.trim()
                 if (rawUrl.isBlank()) {
                     return@withContext Result.failure(IllegalArgumentException("No briefing URL configured yet"))
+                }
+                if (BriefingUrlRouter.shouldUseLiveWebForUrl(rawUrl)) {
+                    return@withContext resolveLiveWeb(rawUrl)
                 }
                 val result = fetchUrl(config, rawUrl)
                 result.onSuccess { saveCache(it) }
@@ -78,6 +85,22 @@ class BriefingRepository(
                 result
             }
         }
+    }
+
+    private fun resolveLiveWeb(rawUrl: String): Result<CachedBriefing> {
+        val normalized = BriefingUrlRouter.normalizeUrl(rawUrl)
+        if (normalized.isBlank()) {
+            return Result.failure(IllegalArgumentException("No briefing URL configured yet"))
+        }
+        val host = BriefingUrlRouter.extractHost(normalized)
+        val cached = CachedBriefing(
+            content = normalized,
+            format = BriefingFormat.LIVE_URL,
+            sourceLabel = host.ifBlank { normalized },
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        saveCache(cached)
+        return Result.success(cached)
     }
 
     private fun fetchUrl(config: BriefingConfig, rawUrl: String): Result<CachedBriefing> {

@@ -2,7 +2,10 @@ package dev.jeffstahlnecker.launcher.ui.briefing
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -24,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +60,10 @@ import dev.jeffstahlnecker.launcher.data.briefing.BriefingBlock
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingFormat
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingJsonParser
 import dev.jeffstahlnecker.launcher.data.briefing.BriefingSpan
+import dev.jeffstahlnecker.launcher.data.briefing.BriefingUrlRouter
 import dev.jeffstahlnecker.launcher.data.briefing.CachedBriefing
 import dev.jeffstahlnecker.launcher.data.briefing.MarkdownParser
+import dev.jeffstahlnecker.launcher.domain.model.BriefingBrowserTarget
 import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
 import java.time.Instant
 import java.time.ZoneId
@@ -64,11 +76,22 @@ fun BriefingScreen(
     isLoading: Boolean,
     error: String?,
     allowHtmlJavaScript: Boolean = true,
+    configuredUrl: String = "",
+    browserTarget: BriefingBrowserTarget = BriefingBrowserTarget.WORK_CHROME,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
+    onOpenBriefingInBrowser: (String) -> Unit = onOpenExternalUrl,
     modifier: Modifier = Modifier
 ) {
+    var liveWebReloadToken by remember { mutableIntStateOf(0) }
+    var liveWebCanGoBack by remember { mutableStateOf(false) }
+    var liveWebLoading by remember { mutableStateOf(false) }
+    var liveWebViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    val isLiveWeb = briefing?.format == BriefingFormat.LIVE_URL
+    val browserLabel = BriefingUrlRouter.browserTargetLabel(browserTarget)
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -88,10 +111,14 @@ fun BriefingScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 val subtitle = briefing?.let {
-                    val time = Instant.ofEpochMilli(it.updatedAtEpochMillis)
-                        .atZone(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("HH:mm"))
-                    "${it.sourceLabel} · $time"
+                    if (it.format == BriefingFormat.LIVE_URL) {
+                        "${it.sourceLabel} · Live session"
+                    } else {
+                        val time = Instant.ofEpochMilli(it.updatedAtEpochMillis)
+                            .atZone(ZoneId.systemDefault())
+                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                        "${it.sourceLabel} · $time"
+                    }
                 } ?: "Claude + Miniflux artifact"
                 Text(
                     text = subtitle,
@@ -101,7 +128,25 @@ fun BriefingScreen(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isLoading) {
+                if (isLiveWeb && liveWebCanGoBack) {
+                    IconButton(onClick = { liveWebViewRef?.goBack() }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                            tint = LauncherColors.TextPrimary
+                        )
+                    }
+                }
+                if (!isLiveWeb && configuredUrl.isNotBlank()) {
+                    IconButton(onClick = { onOpenBriefingInBrowser(configuredUrl) }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = "Open in $browserLabel",
+                            tint = LauncherColors.TextPrimary
+                        )
+                    }
+                }
+                if (isLoading || (isLiveWeb && liveWebLoading)) {
                     CircularProgressIndicator(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
@@ -110,7 +155,10 @@ fun BriefingScreen(
                         color = LauncherColors.WorkAccent
                     )
                 } else {
-                    IconButton(onClick = onRefresh) {
+                    IconButton(onClick = {
+                        if (isLiveWeb) liveWebReloadToken += 1
+                        onRefresh()
+                    }) {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
                             contentDescription = "Refresh briefing",
@@ -123,6 +171,52 @@ fun BriefingScreen(
                         imageVector = Icons.Outlined.Settings,
                         contentDescription = "Configure briefing",
                         tint = LauncherColors.TextPrimary
+                    )
+                }
+            }
+        }
+
+        if (isLiveWeb) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LauncherColors.GlassDark)
+                    .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Live session · or open in $browserLabel",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(LauncherColors.WorkAccent.copy(alpha = 0.16f))
+                        .border(1.dp, LauncherColors.WorkAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .clickable { onOpenBriefingInBrowser(liveWebViewRef?.url ?: briefing.content) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = browserLabel,
+                        color = LauncherColors.TextPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = "Open in $browserLabel",
+                        tint = LauncherColors.TextPrimary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -174,6 +268,16 @@ fun BriefingScreen(
             }
         } else {
             when (briefing.format) {
+                BriefingFormat.LIVE_URL -> LiveWebBriefingView(
+                    url = briefing.content,
+                    reloadToken = liveWebReloadToken,
+                    onWebViewReady = { liveWebViewRef = it },
+                    onLoadingChanged = { liveWebLoading = it },
+                    onCanGoBackChanged = { liveWebCanGoBack = it },
+                    onExternalUrl = onOpenExternalUrl,
+                    modifier = Modifier.weight(1f)
+                )
+
                 BriefingFormat.HTML -> HtmlBriefingView(
                     html = briefing.content,
                     allowJavaScript = allowHtmlJavaScript,
@@ -211,12 +315,104 @@ fun BriefingScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
+private fun LiveWebBriefingView(
+    url: String,
+    reloadToken: Int,
+    onWebViewReady: (WebView) -> Unit,
+    onLoadingChanged: (Boolean) -> Unit,
+    onCanGoBackChanged: (Boolean) -> Unit,
+    onExternalUrl: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var lastLoadedUrl by remember { mutableStateOf("") }
+    var lastReloadToken by remember { mutableIntStateOf(reloadToken) }
+    val latestUrl by rememberUpdatedState(url)
+    val latestOnLoadingChanged by rememberUpdatedState(onLoadingChanged)
+    val latestOnCanGoBackChanged by rememberUpdatedState(onCanGoBackChanged)
+    val latestOnExternalUrl by rememberUpdatedState(onExternalUrl)
+
+    AndroidView(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)),
+        factory = { context ->
+            WebView(context).apply {
+                val webView = this
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(webView, true)
+                }
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                @Suppress("DEPRECATION")
+                settings.databaseEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.userAgentString = BriefingUrlRouter.sanitizeUserAgent(settings.userAgentString)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    settings.isAlgorithmicDarkeningAllowed = true
+                }
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(
+                        view: WebView?,
+                        pageUrl: String?,
+                        favicon: android.graphics.Bitmap?
+                    ) {
+                        latestOnLoadingChanged(true)
+                        latestOnCanGoBackChanged(view?.canGoBack() == true)
+                    }
+
+                    override fun onPageFinished(view: WebView?, pageUrl: String?) {
+                        latestOnLoadingChanged(false)
+                        latestOnCanGoBackChanged(view?.canGoBack() == true)
+                        CookieManager.getInstance().flush()
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val target = request?.url?.toString() ?: return false
+                        if (target.startsWith("http://") || target.startsWith("https://")) {
+                            return if (BriefingUrlRouter.shouldKeepInWebView(target, latestUrl)) {
+                                false
+                            } else {
+                                latestOnExternalUrl(target)
+                                true
+                            }
+                        }
+                        return false
+                    }
+                }
+                onWebViewReady(this)
+            }
+        },
+        update = { webView ->
+            onWebViewReady(webView)
+            if (url.isNotBlank() && url != lastLoadedUrl) {
+                lastLoadedUrl = url
+                lastReloadToken = reloadToken
+                webView.loadUrl(url)
+            } else if (reloadToken != lastReloadToken) {
+                lastReloadToken = reloadToken
+                webView.reload()
+            }
+        }
+    )
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
 private fun HtmlBriefingView(
     html: String,
     allowJavaScript: Boolean,
     onExternalUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var lastLoadedHtml by remember { mutableStateOf("") }
     AndroidView(
         modifier = modifier
             .fillMaxWidth()
@@ -250,7 +446,10 @@ private fun HtmlBriefingView(
             if (webView.settings.javaScriptEnabled != allowJavaScript) {
                 webView.settings.javaScriptEnabled = allowJavaScript
             }
-            webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            if (html != lastLoadedHtml) {
+                lastLoadedHtml = html
+                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+            }
         }
     )
 }

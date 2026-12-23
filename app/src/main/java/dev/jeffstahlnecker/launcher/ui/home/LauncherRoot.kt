@@ -347,9 +347,12 @@ fun LauncherRoot(
                             isLoading = uiState.briefingLoading,
                             error = uiState.briefingError,
                             allowHtmlJavaScript = uiState.prefs.briefingConfig.allowHtmlJavaScript,
+                            configuredUrl = uiState.prefs.briefingConfig.url,
+                            browserTarget = uiState.prefs.briefingConfig.browserTarget,
                             onRefresh = { viewModel.refreshBriefing() },
                             onOpenSettings = onOpenSettings,
-                            onOpenExternalUrl = { url -> viewModel.openExternalUrl(url) }
+                            onOpenExternalUrl = { url -> viewModel.openExternalUrl(url) },
+                            onOpenBriefingInBrowser = { url -> viewModel.openBriefingInBrowser(url) }
                         )
                     }
 
