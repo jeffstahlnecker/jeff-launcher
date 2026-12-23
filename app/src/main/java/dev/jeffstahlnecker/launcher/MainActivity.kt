@@ -1,6 +1,7 @@
 package dev.jeffstahlnecker.launcher
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -9,10 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private var widgetPickerTarget by mutableStateOf<WidgetSlotTarget?>(null)
     private var pendingWidgetId: Int = -1
     private var pendingWidgetTarget: WidgetSlotTarget? = null
+    private var isReconfiguringExistingWidget: Boolean = false
     private var pendingWallpaperMode: LauncherMode = LauncherMode.HOME
 
     private val wallpaperPickerLauncher = registerForActivityResult(
@@ -95,10 +99,11 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         val widgetId = pendingWidgetId
         val target = pendingWidgetTarget
+        val wasReconfigure = isReconfiguringExistingWidget
         if (result.resultCode == Activity.RESULT_OK && widgetId >= 0 && target != null) {
             commitWidget(widgetId, target)
-        } else {
-            if (widgetId >= 0) widgetHostController.deleteWidgetId(widgetId)
+        } else if (!wasReconfigure && widgetId >= 0) {
+            widgetHostController.deleteWidgetId(widgetId)
         }
         clearPendingWidget()
     }
@@ -110,7 +115,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
 
         setContent {
@@ -123,9 +131,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                BackHandler(enabled = showSearch || showSettings) {
-                    if (showSearch) showSearch = false
-                    else if (showSettings) showSettings = false
+                BackHandler(enabled = showSearch || showSettings || widgetPickerTarget != null) {
+                    when {
+                        widgetPickerTarget != null -> widgetPickerTarget = null
+                        showSearch -> showSearch = false
+                        showSettings -> showSettings = false
+                    }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -136,7 +147,10 @@ class MainActivity : ComponentActivity() {
                         homeResetSignal = homeResetSignal,
                         onOpenSearch = { showSearch = true },
                         onOpenSettings = { showSettings = true },
-                        onPickWidget = { target -> widgetPickerTarget = target }
+                        onExpandNotifications = { expandNotificationShade() },
+                        onPickWidget = { target -> widgetPickerTarget = target },
+                        onReconfigureWidget = { widgetId, target -> reconfigureWidget(widgetId, target) },
+                        onRemoveWidget = { target -> removeWidget(target) }
                     )
 
                     if (showSettings) {
@@ -154,17 +168,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onPickWidget = { target -> widgetPickerTarget = target },
-                            onRemoveWidget = { target ->
-                                when (target) {
-                                    WidgetSlotTarget.CALENDAR -> viewModel.clearCalendarWidget { id ->
-                                        widgetHostController.deleteWidgetId(id)
-                                    }
-
-                                    WidgetSlotTarget.WEATHER -> viewModel.clearWeatherWidget { id ->
-                                        widgetHostController.deleteWidgetId(id)
-                                    }
-                                }
-                            },
+                            onRemoveWidget = { target -> removeWidget(target) },
                             onPickBriefingFile = {
                                 briefingFilePickerLauncher.launch(
                                     arrayOf("text/html", "text/markdown", "text/plain", "application/json", "*/*")
@@ -192,6 +196,7 @@ class MainActivity : ComponentActivity() {
                         WidgetPickerDialog(
                             target = target,
                             providers = widgetHostController.listInstalledWidgets(),
+                            widgetHostController = widgetHostController,
                             onPick = { info ->
                                 widgetPickerTarget = null
                                 startBindWidget(info, target)
@@ -251,15 +256,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @SuppressLint("WrongConstant")
+    private fun expandNotificationShade() {
+        runCatching {
+            val statusBarService = getSystemService("statusbar") ?: return@runCatching
+            val cls = Class.forName("android.app.StatusBarManager")
+            val method = cls.getMethod("expandNotificationsPanel")
+            method.invoke(statusBarService)
+        }
+    }
+
+    private fun removeWidget(target: WidgetSlotTarget) {
+        when (target) {
+            WidgetSlotTarget.CALENDAR -> viewModel.clearCalendarWidget { id ->
+                widgetHostController.deleteWidgetId(id)
+            }
+
+            WidgetSlotTarget.WEATHER -> viewModel.clearWeatherWidget { id ->
+                widgetHostController.deleteWidgetId(id)
+            }
+        }
+    }
+
     private fun startBindWidget(info: AppWidgetProviderInfo, target: WidgetSlotTarget) {
         val newId = widgetHostController.allocateWidgetId()
         pendingWidgetId = newId
         pendingWidgetTarget = target
+        isReconfiguringExistingWidget = false
         val bound = widgetHostController.tryBindWidget(newId, info)
         if (bound) {
             maybeConfigureOrCommitWidget(newId, info, target)
         } else {
             widgetBindLauncher.launch(widgetHostController.buildBindIntent(newId, info))
+        }
+    }
+
+    private fun reconfigureWidget(widgetId: Int, target: WidgetSlotTarget) {
+        val configureComponent = widgetHostController.getProviderInfo(widgetId)?.configure ?: return
+        pendingWidgetId = widgetId
+        pendingWidgetTarget = target
+        isReconfiguringExistingWidget = true
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+            component = configureComponent
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+        }
+        if (runCatching { widgetConfigureLauncher.launch(intent) }.isFailure) {
+            clearPendingWidget()
+            Toast.makeText(this, "Could not open widget settings", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -302,6 +345,7 @@ class MainActivity : ComponentActivity() {
     private fun clearPendingWidget() {
         pendingWidgetId = -1
         pendingWidgetTarget = null
+        isReconfiguringExistingWidget = false
     }
 
     private fun isDefaultHomeLauncher(): Boolean {

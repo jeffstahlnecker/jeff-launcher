@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
@@ -36,7 +37,7 @@ fun WallpaperBackdrop(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Gentle scrim keeps widget & icon labels readable over bright photos.
+                // Gentle scrim keeps widget & icon labels readable over bright custom wallpapers.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -52,24 +53,42 @@ fun WallpaperBackdrop(
                 )
             }
         } else {
-            val brush = if (activeMode == LauncherMode.WORK) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        LauncherColors.WorkDefaultTop,
-                        LauncherColors.WorkDefaultMid,
-                        LauncherColors.WorkDefaultBottom
-                    )
-                )
+            // Transparent backdrop lets Android's real system wallpaper (windowShowWallpaper=true)
+            // shine through, with only a whisper-subtle readability scrim and top mode wash.
+            val topTint = if (activeMode == LauncherMode.WORK) {
+                LauncherColors.WorkAccent.copy(alpha = 0.05f)
             } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        LauncherColors.HomeDefaultTop,
-                        LauncherColors.HomeDefaultMid,
-                        LauncherColors.HomeDefaultBottom
-                    )
+                LauncherColors.HomeAccent.copy(alpha = 0.05f)
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color(0x28000000),
+                                    0.45f to Color.Transparent,
+                                    0.72f to Color.Transparent,
+                                    1f to Color(0x40000000)
+                                )
+                            )
+                        )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0f to topTint,
+                                    0.28f to Color.Transparent,
+                                    1f to Color.Transparent
+                                )
+                            )
+                        )
                 )
             }
-            Box(modifier = Modifier.fillMaxSize().background(brush))
         }
     }
 }

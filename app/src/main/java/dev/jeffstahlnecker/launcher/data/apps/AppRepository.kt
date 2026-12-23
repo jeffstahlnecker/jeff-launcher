@@ -34,6 +34,8 @@ class AppRepository(private val context: Context) {
 
     private val iconCache = LruCache<String, ImageBitmap>(256)
     private val handleBySerial = mutableMapOf<Long, UserHandle>()
+    private val displayDensityDpi: Int = context.resources.displayMetrics.densityDpi
+    private val defaultIconSizePx: Int = (64f * context.resources.displayMetrics.density).toInt().coerceIn(192, 320)
 
     private val _appsFlow = MutableStateFlow<List<InstalledApp>>(emptyList())
     val appsFlow: StateFlow<List<InstalledApp>> = _appsFlow.asStateFlow()
@@ -162,7 +164,7 @@ class AppRepository(private val context: Context) {
         }
     }
 
-    fun loadIcon(appKey: AppKey, sizePx: Int = 144): ImageBitmap? {
+    fun loadIcon(appKey: AppKey, sizePx: Int = defaultIconSizePx): ImageBitmap? {
         val cacheKey = appKey.serialized()
         iconCache.get(cacheKey)?.let { return it }
 
@@ -174,7 +176,7 @@ class AppRepository(private val context: Context) {
                 ?.firstOrNull { it.componentName == component }
         }.getOrNull() ?: return null
 
-        val drawable = runCatching { activityInfo.getBadgedIcon(0) }.getOrNull() ?: return null
+        val drawable = runCatching { activityInfo.getBadgedIcon(displayDensityDpi) }.getOrNull() ?: return null
         val bitmap = drawableToBitmap(drawable, sizePx).asImageBitmap()
         iconCache.put(cacheKey, bitmap)
         return bitmap

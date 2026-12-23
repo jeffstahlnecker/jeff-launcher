@@ -6,11 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 object LauncherColors {
-    val GlassDark = Color(0x99101520)
-    val GlassElevated = Color(0xCC131926)
-    val GlassBorder = Color(0x2EFFFFFF)
-    val SurfaceModal = Color(0xFF121824)
-    val SurfaceCard = Color(0xFF1A2233)
+    val GlassDark = Color(0x730B0F17)
+    val GlassElevated = Color(0xCC111621)
+    val GlassBorder = Color(0x1FFFFFFF)
+    val SurfaceModal = Color(0xFF10141D)
+    val SurfaceCard = Color(0xFF181E2B)
     val TextPrimary = Color(0xFFF3F6FB)
     val TextSecondary = Color(0xB8E2E8F0)
     val WorkAccent = Color(0xFF6EA8FF)
@@ -19,13 +19,13 @@ object LauncherColors {
     val DangerAccent = Color(0xFFF87171)
 
     // Scrims & overlays
-    val BriefingScrim = Color(0xE60B1018)
-    val SearchScrim = Color(0xF00B1018)
-    val TextShadow = Color(0xAA000000)
+    val BriefingScrim = Color(0xE80A0E16)
+    val SearchScrim = Color(0xE00A0E16)
+    val TextShadow = Color(0xCC000000)
     val PageDotInactive = Color(0x55FFFFFF)
     val FallbackTileBg = Color(0xFF475569)
     val MissingTileBorder = Color(0x6694A3B8)
-    val ShortcutBorder = Color(0x44FFFFFF)
+    val ShortcutBorder = Color(0x2EFFFFFF)
     val SetupBadgeBg = Color(0xE60B1018)
 
     // Semantic status banners
@@ -37,9 +37,9 @@ object LauncherColors {
     val WarningText = Color(0xFFFDE68A)
 
     // Wallpaper scrim & default gradients
-    val WallpaperScrimTop = Color(0x52080C14)
-    val WallpaperScrimMid = Color(0x28080C14)
-    val WallpaperScrimBottom = Color(0x78080C14)
+    val WallpaperScrimTop = Color(0x38000000)
+    val WallpaperScrimMid = Color(0x00000000)
+    val WallpaperScrimBottom = Color(0x52000000)
     val WorkDefaultTop = Color(0xFF15253A)
     val WorkDefaultMid = Color(0xFF0E1726)
     val WorkDefaultBottom = Color(0xFF090D15)

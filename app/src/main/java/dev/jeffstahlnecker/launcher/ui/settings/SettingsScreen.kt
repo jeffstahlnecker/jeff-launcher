@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -41,12 +44,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +70,11 @@ import dev.jeffstahlnecker.launcher.domain.model.PinnedItem
 import dev.jeffstahlnecker.launcher.ui.LauncherUiState
 import dev.jeffstahlnecker.launcher.ui.LauncherViewModel
 import dev.jeffstahlnecker.launcher.ui.TargetPage
+import dev.jeffstahlnecker.launcher.ui.home.FallbackGlyph
 import dev.jeffstahlnecker.launcher.ui.theme.LauncherColors
 import dev.jeffstahlnecker.launcher.ui.widgets.WidgetSlotTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @Composable
@@ -106,6 +114,7 @@ fun SettingsScreen(
     var islandAgyWebUrl by remember(prefs.agentIslandConfig.antigravityWebUrl) { mutableStateOf(prefs.agentIslandConfig.antigravityWebUrl) }
     var islandUseBearer by remember(prefs.agentIslandConfig.useRelayBearerAuth) { mutableStateOf(prefs.agentIslandConfig.useRelayBearerAuth) }
     var islandSecretDraft by remember { mutableStateOf("") }
+    var showRelayAdvanced by remember { mutableStateOf(prefs.agentIslandConfig.relayUrl.isBlank()) }
 
     var icsUrlDraft by remember(prefs.vacationConfig.icsUrl) { mutableStateOf(prefs.vacationConfig.icsUrl) }
     var keywordsDraft by remember(prefs.vacationConfig.keywords) { mutableStateOf(prefs.vacationConfig.keywords.joinToString(", ")) }
@@ -113,7 +122,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LauncherColors.SurfaceModal)
+            .background(Color(0xFF0B0E14))
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -351,40 +360,45 @@ fun SettingsScreen(
             }
 
             // Widgets
-            SettingsSection("Persistent Widgets (Both Pages)") {
+            SettingsSection("Top Widget Slots (Both Pages)") {
+                Text(
+                    text = "Long-press any widget or empty slot directly on your Home screen to swap, resize, configure, or clear it while keeping the space reserved.",
+                    color = LauncherColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onPickWidget(WidgetSlotTarget.CALENDAR) }, modifier = Modifier.weight(1f)) {
-                        Text("Pick Dæly / Calendar")
+                        Text("Widget Slot 1")
                     }
                     OutlinedButton(onClick = { onPickWidget(WidgetSlotTarget.WEATHER) }, modifier = Modifier.weight(1f)) {
-                        Text("Pick Weather")
+                        Text("Widget Slot 2")
                     }
                 }
                 if (prefs.widgetSlots.calendarWidgetId >= 0 || prefs.widgetSlots.weatherWidgetId >= 0) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (prefs.widgetSlots.calendarWidgetId >= 0) {
                             TextButton(onClick = { onRemoveWidget(WidgetSlotTarget.CALENDAR) }) {
-                                Text("Remove Calendar", color = LauncherColors.DangerAccent)
+                                Text("Clear Slot 1", color = LauncherColors.DangerAccent)
                             }
                         }
                         if (prefs.widgetSlots.weatherWidgetId >= 0) {
                             TextButton(onClick = { onRemoveWidget(WidgetSlotTarget.WEATHER) }) {
-                                Text("Remove Weather", color = LauncherColors.DangerAccent)
+                                Text("Clear Slot 2", color = LauncherColors.DangerAccent)
                             }
                         }
                     }
                 }
-                Text("Calendar height: ${prefs.widgetSlots.calendarHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("Slot 1 height: ${prefs.widgetSlots.calendarHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(
                     value = prefs.widgetSlots.calendarHeightDp.toFloat(),
                     onValueChange = { viewModel.updateWidgetHeights(it.toInt(), prefs.widgetSlots.weatherHeightDp) },
-                    valueRange = 80f..280f
+                    valueRange = 56f..280f
                 )
-                Text("Weather height: ${prefs.widgetSlots.weatherHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text("Slot 2 height: ${prefs.widgetSlots.weatherHeightDp} dp", color = LauncherColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
                 Slider(
                     value = prefs.widgetSlots.weatherHeightDp.toFloat(),
                     onValueChange = { viewModel.updateWidgetHeights(prefs.widgetSlots.calendarHeightDp, it.toInt()) },
-                    valueRange = 60f..180f
+                    valueRange = 56f..220f
                 )
             }
 
@@ -638,93 +652,98 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = LauncherColors.GlassBorder)
 
-                Text(
-                    text = "Hook Relay (Primary — Antigravity + Claude Code)",
-                    color = LauncherColors.TextPrimary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "No Antigravity Play Store app required. Receives live status, approvals, and Next Steps from ~/.gemini/config/hooks.json & ~/.claude/settings.json via tools/agent-island/.",
-                    color = LauncherColors.TextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(
-                    value = islandRelayUrl,
-                    onValueChange = { islandRelayUrl = it },
-                    label = { Text("Relay URL (e.g. https://island.tailnet.ts.net)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = islandAgyWebUrl,
-                    onValueChange = { islandAgyWebUrl = it },
-                    label = { Text("Antigravity Web URL (opens in Brave)") },
-                    placeholder = { Text("https://antigravity.google or Tailscale URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showRelayAdvanced = !showRelayAdvanced }
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Send Bearer token (Keystore AES/GCM)",
-                        color = LauncherColors.TextPrimary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Switch(
-                        checked = islandUseBearer,
-                        onCheckedChange = { islandUseBearer = it }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hook Relay (Primary — Antigravity + Claude Code)",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (islandRelayUrl.isNotBlank()) islandRelayUrl else "Tap to configure Relay & Antigravity Web URL",
+                            color = LauncherColors.TextSecondary,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Icon(
+                        imageVector = if (showRelayAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = LauncherColors.TextSecondary
                     )
                 }
-                if (islandUseBearer) {
+
+                if (showRelayAdvanced) {
+                    Text(
+                        text = "No Antigravity Play Store app required. Receives live status, approvals, and Next Steps from ~/.gemini/config/hooks.json & ~/.claude/settings.json via tools/agent-island/.",
+                        color = LauncherColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     OutlinedTextField(
-                        value = islandSecretDraft,
-                        onValueChange = { islandSecretDraft = it },
-                        label = {
-                            Text(
-                                if (uiState.hasSavedAgentRelaySecret) {
-                                    "Relay Bearer Token (saved in Keystore — leave blank to keep)"
-                                } else {
-                                    "Relay Bearer Token"
-                                }
-                            )
-                        },
-                        visualTransformation = PasswordVisualTransformation(),
+                        value = islandRelayUrl,
+                        onValueChange = { islandRelayUrl = it },
+                        label = { Text("Relay URL (e.g. https://island.tailnet.ts.net)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-                if (!uiState.agentRelayError.isNullOrBlank()) {
-                    Text(
-                        text = "Last relay error: ${uiState.agentRelayError}",
-                        color = LauncherColors.WarningText,
-                        style = MaterialTheme.typography.labelSmall
+                    OutlinedTextField(
+                        value = islandAgyWebUrl,
+                        onValueChange = { islandAgyWebUrl = it },
+                        label = { Text("Antigravity Web URL (opens in Brave)") },
+                        placeholder = { Text("https://antigravity.google or Tailscale URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        viewModel.saveAgentIslandConfig(
-                            config = AgentIslandConfig(
-                                enabled = islandEnabled,
-                                placement = islandPlacement,
-                                matchActiveMode = islandMatchMode,
-                                notificationMirrorEnabled = islandNotifMirror,
-                                relayUrl = islandRelayUrl.trim(),
-                                useRelayBearerAuth = islandUseBearer,
-                                antigravityWebUrl = islandAgyWebUrl.trim()
-                            ),
-                            newSecret = islandSecretDraft.ifEmpty { null },
-                            clearSecret = !islandUseBearer
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Send Bearer token (Keystore AES/GCM)",
+                            color = LauncherColors.TextPrimary,
+                            style = MaterialTheme.typography.bodySmall
                         )
-                        islandSecretDraft = ""
-                    }) {
-                        Text("Save & Test")
+                        Switch(
+                            checked = islandUseBearer,
+                            onCheckedChange = { islandUseBearer = it }
+                        )
                     }
-                    if (uiState.hasSavedAgentRelaySecret) {
-                        OutlinedButton(onClick = {
+                    if (islandUseBearer) {
+                        OutlinedTextField(
+                            value = islandSecretDraft,
+                            onValueChange = { islandSecretDraft = it },
+                            label = {
+                                Text(
+                                    if (uiState.hasSavedAgentRelaySecret) {
+                                        "Relay Bearer Token (saved in Keystore — leave blank to keep)"
+                                    } else {
+                                        "Relay Bearer Token"
+                                    }
+                                )
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (!uiState.agentRelayError.isNullOrBlank()) {
+                        Text(
+                            text = "Last relay error: ${uiState.agentRelayError}",
+                            color = LauncherColors.WarningText,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
                             viewModel.saveAgentIslandConfig(
                                 config = AgentIslandConfig(
                                     enabled = islandEnabled,
@@ -735,11 +754,31 @@ fun SettingsScreen(
                                     useRelayBearerAuth = islandUseBearer,
                                     antigravityWebUrl = islandAgyWebUrl.trim()
                                 ),
-                                newSecret = null,
-                                clearSecret = true
+                                newSecret = islandSecretDraft.ifEmpty { null },
+                                clearSecret = !islandUseBearer
                             )
+                            islandSecretDraft = ""
                         }) {
-                            Text("Clear Token")
+                            Text("Save & Test")
+                        }
+                        if (uiState.hasSavedAgentRelaySecret) {
+                            OutlinedButton(onClick = {
+                                viewModel.saveAgentIslandConfig(
+                                    config = AgentIslandConfig(
+                                        enabled = islandEnabled,
+                                        placement = islandPlacement,
+                                        matchActiveMode = islandMatchMode,
+                                        notificationMirrorEnabled = islandNotifMirror,
+                                        relayUrl = islandRelayUrl.trim(),
+                                        useRelayBearerAuth = islandUseBearer,
+                                        antigravityWebUrl = islandAgyWebUrl.trim()
+                                    ),
+                                    newSecret = null,
+                                    clearSecret = true
+                                )
+                            }) {
+                                Text("Clear Token")
+                            }
                         }
                     }
                 }
@@ -833,10 +872,13 @@ fun SettingsScreen(
                     ) {
                         filtered.forEach { app ->
                             val isWork = viewModel.isWorkApp(app)
+                            val bmp = produceState<ImageBitmap?>(null, app.key.serialized()) {
+                                value = withContext(Dispatchers.IO) { viewModel.appRepository.loadIcon(app.key) }
+                            }.value
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         viewModel.addItemToPage(target, PinnedItem.AppSlot(app.key.serialized()))
                                         if (target == TargetPage.WORK && !app.isWorkProfile) {
@@ -846,9 +888,20 @@ fun SettingsScreen(
                                         appPickerQuery = ""
                                     }
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(app.label, color = LauncherColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                if (bmp != null) {
+                                    Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(34.dp))
+                                } else {
+                                    FallbackGlyph(app.label, LauncherColors.FallbackTileBg, 34.dp)
+                                }
+                                Text(
+                                    text = app.label,
+                                    color = LauncherColors.TextPrimary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 if (isWork) {
                                     Text("Work", color = LauncherColors.WorkAccent, style = MaterialTheme.typography.labelSmall)
                                 }
@@ -910,10 +963,10 @@ private fun SettingsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(LauncherColors.SurfaceCard)
-            .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(16.dp))
-            .padding(14.dp),
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF141923))
+            .border(0.75.dp, LauncherColors.GlassBorder, RoundedCornerShape(22.dp))
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
@@ -936,8 +989,8 @@ private fun WallpaperPreviewCard(
     Box(
         modifier = modifier
             .height(92.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .border(0.75.dp, LauncherColors.GlassBorder, RoundedCornerShape(14.dp))
     ) {
         if (bitmap != null) {
             Image(
@@ -959,7 +1012,7 @@ private fun WallpaperPreviewCard(
             )
         }
         Text(
-            text = if (bitmap != null) "$label · Custom" else "$label · Default",
+            text = if (bitmap != null) "$label · Custom" else "$label · System",
             color = LauncherColors.TextPrimary,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,

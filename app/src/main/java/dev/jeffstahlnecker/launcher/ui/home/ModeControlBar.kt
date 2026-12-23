@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
@@ -38,9 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.jeffstahlnecker.launcher.domain.mode.ModeEngine
 import dev.jeffstahlnecker.launcher.domain.mode.ModeReason
 import dev.jeffstahlnecker.launcher.domain.model.LauncherMode
@@ -61,72 +66,73 @@ fun ModeControlBar(
     overrideExpiresAt: Long?,
     vacationEventTitle: String?,
     showEndOfWorkPausePrompt: Boolean,
-    isWorkPageCurrentlyShown: Boolean,
     onModePillClick: () -> Unit,
     onClearOverride: () -> Unit,
     onPauseWorkProfile: () -> Unit,
     onDismissPausePrompt: () -> Unit,
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = if (activeMode == LauncherMode.WORK) LauncherColors.WorkAccent else LauncherColors.HomeAccent
     val modeLabel = if (activeMode == LauncherMode.WORK) "Work" else "Home"
-    val secondaryText = when (reason) {
+    val extraContext = when (reason) {
         ModeReason.MANUAL_OVERRIDE -> overrideExpiresAt?.let { formatExpiry(it) } ?: "Override"
         ModeReason.VACATION_DETECTED -> vacationEventTitle ?: "Vacation"
-        ModeReason.SCHEDULE_WORK, ModeReason.SCHEDULE_HOME -> if (isWorkPageCurrentlyShown) "Work page" else "Home page"
+        ModeReason.SCHEDULE_WORK, ModeReason.SCHEDULE_HOME -> null
     }
+    val pillBg = Color(0x660B0F17)
+    val pillBorder = Color(0x1FFFFFFF)
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AnimatedVisibility(visible = showEndOfWorkPausePrompt) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(999.dp))
                     .background(LauncherColors.GlassElevated)
-                    .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .border(0.75.dp, pillBorder, RoundedCornerShape(999.dp))
+                    .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Icon(
+                    imageVector = Icons.Outlined.WorkOutline,
+                    contentDescription = null,
+                    tint = LauncherColors.WorkAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Work ended",
+                    color = LauncherColors.TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WorkOutline,
-                        contentDescription = null,
-                        tint = LauncherColors.WorkAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Work hours ended",
-                        color = LauncherColors.TextPrimary,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                TextButton(onClick = onPauseWorkProfile) {
-                    Text(
-                        text = "Pause work profile",
-                        color = LauncherColors.WorkAccent,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
+                )
+                Text(
+                    text = "Pause",
+                    color = LauncherColors.WorkAccent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(LauncherColors.WorkAccent.copy(alpha = 0.16f))
+                        .clickable(onClick = onPauseWorkProfile)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
                 IconButton(
                     onClick = onDismissPausePrompt,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "Dismiss",
                         tint = LauncherColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
@@ -139,32 +145,37 @@ fun ModeControlBar(
         ) {
             Row(
                 modifier = Modifier
+                    .height(32.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(LauncherColors.GlassDark)
-                    .border(1.dp, LauncherColors.GlassBorder, RoundedCornerShape(999.dp))
+                    .background(pillBg)
+                    .border(0.75.dp, pillBorder, RoundedCornerShape(999.dp))
                     .clickable(onClick = onModePillClick)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(accent)
                 )
-                Spacer(modifier = Modifier.width(7.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = modeLabel,
                     color = LauncherColors.TextPrimary,
-                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "· $secondaryText",
-                    color = LauncherColors.TextSecondary,
-                    style = MaterialTheme.typography.labelMedium
-                )
+                if (!extraContext.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "· $extraContext",
+                        color = LauncherColors.TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (reason == ModeReason.MANUAL_OVERRIDE) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
@@ -172,26 +183,48 @@ fun ModeControlBar(
                         contentDescription = "Clear override",
                         tint = LauncherColors.TextSecondary,
                         modifier = Modifier
-                            .size(15.dp)
+                            .size(14.dp)
                             .clickable(onClick = onClearOverride)
                     )
                 }
             }
 
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(LauncherColors.GlassDark)
-                    .border(1.dp, LauncherColors.GlassBorder, CircleShape)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Launcher settings",
-                    tint = LauncherColors.TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(0.75.dp, pillBorder, CircleShape)
+                        .clickable(onClick = onOpenSearch),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = "Search apps",
+                        tint = LauncherColors.TextPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(0.75.dp, pillBorder, CircleShape)
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Launcher settings",
+                        tint = LauncherColors.TextPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -243,7 +276,7 @@ fun ModeOverrideDialog(
                             containerColor = LauncherColors.SurfaceCard,
                             contentColor = LauncherColors.TextPrimary
                         ),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Until ${preset.label}")
                     }
@@ -287,7 +320,7 @@ fun ModeOverrideDialog(
                         }.show()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Pick custom date & time…")
                 }
@@ -305,7 +338,7 @@ fun ModeOverrideDialog(
                             onDismiss()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
                             if (isWorkProfilePaused) "Resume Work Profile" else "Pause Work Profile Now"
